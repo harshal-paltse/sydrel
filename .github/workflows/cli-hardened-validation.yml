@@ -1,0 +1,348 @@
+name: Sydrel CLI Hardened Validation
+
+on:
+  push:
+    branches:
+      - feat/cli-container
+    paths:
+      - '.github/workflows/cli-hardened-validation.yml'
+      - 'docker/cli/Dockerfile.hardened'
+      - 'docker/cli/hardened_runtime_check.py'
+      - 'docker/cli/requirements-linux-amd64.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-hardened-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Hardened Linux AMD64 candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      IMAGE: sydrel-cli:0.2.2-hardened-candidate
+      BUILDER: dhi.io/python@sha256:cd735a2c11bebc18045b25b12732298bbac086db3e914883a5c89f299d04b5a9
+      RUNTIME: dhi.io/python@sha256:cb71a449d10f740d0b22e0817926ac4feea46e4b70ec13182dbda36d1a3722d3
+      LOCK_SHA256: 3d770191ea14e38a4c5d7009d5283d15c209531f02237a7e894af2102fc68e9a
+
+    steps:
+      - name: Checkout approved source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Prepare isolated validation context
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          EVIDENCE="$RUNNER_TEMP/hardened-evidence"
+          CONTEXT="$RUNNER_TEMP/hardened-context"
+
+          mkdir -p "$EVIDENCE" "$CONTEXT"
+
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          echo "CONTEXT=$CONTEXT" >> "$GITHUB_ENV"
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+          printf '%s\n' "$GITHUB_SHA" > "$EVIDENCE/source-commit.txt"
+          printf '%s\n' "$BUILDER" > "$EVIDENCE/builder-image.txt"
+          printf '%s\n' "$RUNTIME" > "$EVIDENCE/runtime-image.txt"
+
+          sha256sum --check <<'SUMS'
+          2cb1707a9307aa26fea7be708628d88450463c1c95b78292b38d4cfb6d16dd55  docker/cli/Dockerfile.hardened
+          e9c08e687085c54fbc229cceb8d849c85515caa9bbafbe6da96eb1343ade6f51  docker/cli/hardened_runtime_check.py
+          3d770191ea14e38a4c5d7009d5283d15c209531f02237a7e894af2102fc68e9a  docker/cli/requirements-linux-amd64.lock
+          SUMS
+
+          cp docker/cli/Dockerfile.hardened "$CONTEXT/Dockerfile"
+          cp docker/cli/requirements-linux-amd64.lock "$CONTEXT/"
+
+          cp "$CONTEXT/Dockerfile" "$EVIDENCE/candidate-Dockerfile"
+          cp "$CONTEXT/requirements-linux-amd64.lock" "$EVIDENCE/"
+
+          printf '%s  %s\n' \
+            "$LOCK_SHA256" \
+            "$CONTEXT/requirements-linux-amd64.lock" \
+            | sha256sum --check -
+
+          test "$(wc -l < "$CONTEXT/requirements-linux-amd64.lock")" -eq 20
+
+      - name: Verify anonymous registry access and base identities
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ANONYMOUS_CONFIG="$RUNNER_TEMP/anonymous-docker-config"
+
+          mkdir -p "$ANONYMOUS_CONFIG"
+          printf '{}\n' > "$ANONYMOUS_CONFIG/config.json"
+
+          docker --config "$ANONYMOUS_CONFIG" pull \
+            --platform linux/amd64 "$BUILDER" \
+            2>&1 | tee "$EVIDENCE/builder-pull.txt"
+
+          docker --config "$ANONYMOUS_CONFIG" pull \
+            --platform linux/amd64 "$RUNTIME" \
+            2>&1 | tee "$EVIDENCE/runtime-pull.txt"
+
+          docker image inspect "$BUILDER" \
+            > "$EVIDENCE/builder-inspect.json"
+
+          docker image inspect "$RUNTIME" \
+            > "$EVIDENCE/runtime-inspect.json"
+
+          for base in "$BUILDER" "$RUNTIME"; do
+            test "$(docker image inspect \
+              --format '{{.Os}}/{{.Architecture}}' "$base")" \
+              = "linux/amd64"
+          done
+
+          docker run --rm --network=none \
+            --entrypoint python3 "$BUILDER" \
+            -c 'import sys; assert sys.version_info[:2] == (3, 12); print(sys.version)' \
+            | tee "$EVIDENCE/builder-python.txt"
+
+          docker run --rm --network=none \
+            --entrypoint python3 "$BUILDER" \
+            -m pip --version \
+            | tee "$EVIDENCE/builder-pip.txt"
+
+          docker run --rm --network=none \
+            --entrypoint python3 "$RUNTIME" \
+            -c 'import sys; assert sys.version_info[:2] == (3, 12); print(sys.version)' \
+            | tee "$EVIDENCE/runtime-python.txt"
+
+      - name: Build hardened multi-stage candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker build \
+            --platform linux/amd64 \
+            --no-cache \
+            --progress plain \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" \
+            --file "$CONTEXT/Dockerfile" \
+            "$CONTEXT" \
+            2>&1 | tee "$EVIDENCE/build-log.txt"
+
+      - name: Record and verify candidate image identity
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker image inspect "$IMAGE" \
+            > "$EVIDENCE/image-inspect.json"
+
+          docker image inspect --format '{{.Id}}' "$IMAGE" \
+            > "$EVIDENCE/image-id.txt"
+
+          docker image inspect --format '{{.Size}}' "$IMAGE" \
+            > "$EVIDENCE/image-size.txt"
+
+          test "$(docker image inspect \
+            --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" \
+            = "linux/amd64"
+
+          test "$(docker image inspect \
+            --format '{{.Config.User}}' "$IMAGE")" \
+            = "10001:10001"
+
+          test "$(docker image inspect \
+            --format '{{.Config.WorkingDir}}' "$IMAGE")" \
+            = "/workspace"
+
+          test "$(docker image inspect \
+            --format '{{json .Config.Entrypoint}}' "$IMAGE")" \
+            = '["sydrel"]'
+
+      - name: Verify hardened runtime and locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            --network=none \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/docker/cli/hardened_runtime_check.py,target=/tmp/check.py,readonly" \
+            --mount "type=bind,source=$CONTEXT/requirements-linux-amd64.lock,target=/tmp/requirements.lock,readonly" \
+            --entrypoint python3 \
+            "$IMAGE" /tmp/check.py /tmp/requirements.lock \
+            2>&1 | tee "$EVIDENCE/hardened-runtime-tests.txt"
+
+          grep -Fx 'ALL HARDENED RUNTIME CHECKS PASSED' \
+            "$EVIDENCE/hardened-runtime-tests.txt"
+
+      - name: Prepare functional smoke test for minimal runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import ast
+          import os
+          from pathlib import Path
+
+          source = Path("docker/cli/smoke_test.py").read_text(
+              encoding="utf-8"
+          )
+
+          original = (
+              '    execute(\n'
+              '        runtime\n'
+              '        + ["--entrypoint", "python", image, "-m", "pip", "check"]\n'
+              '    )\n\n'
+              '    print("PASS: Installed dependency consistency.")'
+          )
+
+          replacement = (
+              '    print("PASS: Dependency consistency validated '
+              'by mandatory builder and hardened runtime checks.")'
+          )
+
+          if source.count(original) != 1:
+              raise RuntimeError("Unexpected original pip-check block.")
+
+          adapted = source.replace(original, replacement, 1)
+
+          uid_probe = '"--entrypoint", "python", image, "-c"'
+
+          if adapted.count(uid_probe) != 1:
+              raise RuntimeError("Unexpected original UID probe.")
+
+          adapted = adapted.replace(
+              uid_probe,
+              '"--entrypoint", "python3", image, "-c"',
+              1,
+          )
+
+          ast.parse(adapted)
+
+          evidence = Path(os.environ["EVIDENCE"])
+
+          (evidence / "adapted-smoke-test.py").write_text(
+              adapted,
+              encoding="utf-8",
+          )
+
+          print("PASS: Only pip-check and Python executable adaptations applied.")
+          PY
+
+          diff -u docker/cli/smoke_test.py \
+            "$EVIDENCE/adapted-smoke-test.py" \
+            > "$EVIDENCE/smoke-test-adaptation.diff" \
+            || test "$?" -eq 1
+
+          cat "$EVIDENCE/smoke-test-adaptation.diff"
+
+      - name: Verify complete functional reliability behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 "$EVIDENCE/adapted-smoke-test.py" "$IMAGE" \
+            2>&1 | tee "$EVIDENCE/functional-smoke-tests.txt"
+
+          grep -Fx 'ALL CONTAINER SMOKE TESTS PASSED' \
+            "$EVIDENCE/functional-smoke-tests.txt"
+
+      - name: Scan hardened container vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: sydrel-cli:0.2.2-hardened-candidate
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'false'
+          exit-code: '1'
+          format: json
+          output: ${{ runner.temp }}/hardened-evidence/trivy-results.json
+
+      - name: Verify mandatory acceptance evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for file in \
+            source-commit.txt \
+            builder-image.txt \
+            runtime-image.txt \
+            builder-inspect.json \
+            runtime-inspect.json \
+            requirements-linux-amd64.lock \
+            image-inspect.json \
+            image-id.txt \
+            image-size.txt \
+            hardened-runtime-tests.txt \
+            functional-smoke-tests.txt \
+            trivy-results.json
+          do
+            test -s "$EVIDENCE/$file"
+          done
+
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = Path(os.environ["EVIDENCE"]) / "trivy-results.json"
+          data = json.loads(report.read_text(encoding="utf-8"))
+
+          if not data.get("Results"):
+              raise RuntimeError("Missing Trivy scan results.")
+
+          findings = [
+              vulnerability
+              for result in data["Results"]
+              for vulnerability in result.get("Vulnerabilities") or []
+              if vulnerability.get("Severity") in {"HIGH", "CRITICAL"}
+          ]
+
+          if findings:
+              raise RuntimeError(
+                  f"Security gate blocked: {len(findings)} findings."
+              )
+
+          print("PASS: No HIGH or CRITICAL findings reported.")
+          PY
+
+      - name: Generate diagnostic evidence checksums
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          EVIDENCE="$RUNNER_TEMP/hardened-evidence"
+          mkdir -p "$EVIDENCE"
+
+          printf '%s\n' "${{ job.status }}" \
+            > "$EVIDENCE/job-status.txt"
+
+          cd "$EVIDENCE"
+
+          find . -type f ! -name SHA256SUMS.txt -print0 \
+            | sort -z \
+            | xargs -0 -r sha256sum \
+            > SHA256SUMS.txt
+
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Upload hardened validation evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sydrel-cli-hardened-validation
+          path: ${{ runner.temp }}/hardened-evidence/
+          retention-days: 14
+          if-no-files-found: error
