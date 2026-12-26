@@ -1,0 +1,321 @@
+name: Sydrel CLI Container Validation
+
+on:
+  push:
+    branches:
+      - feat/cli-container
+      - main
+    paths:
+      - "docker/cli/**"
+      - ".github/workflows/cli-container.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "docker/cli/**"
+      - ".github/workflows/cli-container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build and validate Sydrel CLI image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      IMAGE: sydrel-cli:0.2.2-candidate
+      BASE_TAG: docker.io/library/python:3.12-slim
+      SYDREL_VERSION: "0.2.2"
+
+    steps:
+      - name: Checkout approved source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Prepare validation environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$RUNNER_TEMP/sydrel-container-evidence"
+
+          docker version
+          docker buildx version
+          python3 --version
+
+          printf '%s\n' "$GITHUB_SHA" \
+            > "$RUNNER_TEMP/sydrel-container-evidence/source-commit.txt"
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Resolve immutable official Python base
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker pull --platform linux/amd64 "$BASE_TAG"
+
+          repo_digest="$(docker image inspect "$BASE_TAG" \
+            --format '{{index .RepoDigests 0}}')"
+
+          digest="${repo_digest##*@}"
+
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Unable to resolve immutable Python base digest."
+            exit 1
+          fi
+
+          base="${BASE_TAG}@${digest}"
+
+          printf 'PYTHON_BASE=%s\n' "$base" >> "$GITHUB_ENV"
+
+          printf '%s\n' "$base" \
+            > "$RUNNER_TEMP/sydrel-container-evidence/base-image.txt"
+
+          echo "Resolved Python base: $base"
+
+      - name: Build standalone CLI container
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker build \
+            --platform linux/amd64 \
+            --pull \
+            --no-cache \
+            --build-arg "PYTHON_BASE=$PYTHON_BASE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" \
+            --file docker/cli/Dockerfile \
+            docker/cli
+
+      - name: Record image configuration and identity
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/sydrel-container-evidence"
+
+          docker image inspect "$IMAGE" > "$evidence/image-inspect.json"
+
+          docker image inspect "$IMAGE" --format '{{.Id}}' \
+            > "$evidence/image-id.txt"
+
+          docker image inspect "$IMAGE" --format '{{.Size}}' \
+            > "$evidence/image-size.txt"
+
+          docker image inspect "$IMAGE" \
+            --format '{{.Os}}/{{.Architecture}}'
+
+          test "$(docker image inspect "$IMAGE" \
+            --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
+
+      - name: Verify container runtime and reliability gate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 docker/cli/smoke_test.py "$IMAGE" \
+            | tee "$RUNNER_TEMP/sydrel-container-evidence/runtime-tests.txt"
+
+      - name: Record installed Python dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/sydrel-container-evidence"
+
+          docker run \
+            --rm \
+            --network=none \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --entrypoint python \
+            "$IMAGE" \
+            -m pip list --format=json \
+            > "$evidence/dependency-inventory.json"
+
+          docker run \
+            --rm \
+            --network=none \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --entrypoint python \
+            "$IMAGE" \
+            -m pip list --format=freeze --exclude pip \
+            > "$evidence/dependency-versions.txt"
+
+          cat "$evidence/dependency-versions.txt"
+
+      - name: Prepare candidate hash-locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/sydrel-container-evidence"
+          wheels="$RUNNER_TEMP/sydrel-container-wheels"
+
+          mkdir -p "$wheels"
+
+          docker run \
+            --rm \
+            --platform linux/amd64 \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --mount "type=bind,source=$evidence,target=/evidence,readonly" \
+            --mount "type=bind,source=$wheels,target=/wheels" \
+            "$PYTHON_BASE" \
+            python -m pip --isolated download \
+              --index-url https://pypi.org/simple/ \
+              --only-binary=:all: \
+              --no-deps \
+              --no-cache-dir \
+              --requirement /evidence/dependency-versions.txt \
+              --dest /wheels
+
+          python3 - "$evidence" "$wheels" <<'PY'
+          import hashlib
+          import re
+          import sys
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path
+
+          evidence = Path(sys.argv[1])
+          wheel_dir = Path(sys.argv[2])
+
+          expected_sydrel_hash = (
+              "28dea8069586d6dafac1a9c60c257a196"
+              "791741c69962d8429431c4882a388a6"
+          )
+
+          def normalize(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          expected = {}
+
+          for line in (
+              evidence / "dependency-versions.txt"
+          ).read_text(encoding="utf-8").splitlines():
+              name, version = line.split("==", 1)
+              expected[normalize(name)] = version
+
+          actual = {}
+          lines = []
+
+          for wheel in sorted(wheel_dir.glob("*.whl")):
+              digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+
+              with zipfile.ZipFile(wheel) as archive:
+                  metadata = [
+                      name for name in archive.namelist()
+                      if name.endswith(".dist-info/METADATA")
+                  ]
+
+                  if len(metadata) != 1:
+                      raise RuntimeError(
+                          f"Unexpected wheel metadata: {wheel.name}"
+                      )
+
+                  record = BytesParser().parsebytes(
+                      archive.read(metadata[0])
+                  )
+
+              name = normalize(record["Name"])
+              version = record["Version"]
+
+              if name in actual:
+                  raise RuntimeError(f"Duplicate dependency: {name}")
+
+              actual[name] = version
+
+              requirement = name
+
+              if name == "sydrel":
+                  if version != "0.2.2":
+                      raise RuntimeError("Unexpected Sydrel version.")
+
+                  if digest != expected_sydrel_hash:
+                      raise RuntimeError("Published wheel hash mismatch.")
+
+                  requirement = "sydrel[cli]"
+
+              lines.append(
+                  f"{requirement}=={version} --hash=sha256:{digest}"
+              )
+
+          if actual != expected:
+              raise RuntimeError(
+                  "Candidate lock does not match installed versions."
+              )
+
+          if actual.get("sydrel") != "0.2.2":
+              raise RuntimeError("Sydrel missing from dependency lock.")
+
+          lock = evidence / "requirements-linux-amd64.lock"
+
+          lock.write_text(
+              "\n".join(sorted(lines)) + "\n",
+              encoding="utf-8",
+          )
+
+          print(f"Prepared {len(lines)} hash-locked dependencies.")
+          print(lock.read_text(encoding="utf-8"))
+          PY
+
+      - name: Scan container vulnerabilities with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: sydrel-cli:0.2.2-candidate
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: "1"
+          format: json
+          output: ${{ runner.temp }}/sydrel-container-evidence/trivy-results.json
+
+      - name: Verify validation evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/sydrel-container-evidence"
+
+          test -s "$evidence/base-image.txt"
+          test -s "$evidence/image-inspect.json"
+          test -s "$evidence/image-id.txt"
+          test -s "$evidence/runtime-tests.txt"
+          test -s "$evidence/dependency-inventory.json"
+          test -s "$evidence/requirements-linux-amd64.lock"
+          test -s "$evidence/trivy-results.json"
+
+          grep -F "ALL CONTAINER SMOKE TESTS PASSED" \
+            "$evidence/runtime-tests.txt"
+
+          cd "$evidence"
+
+          find . -maxdepth 1 -type f \
+            ! -name SHA256SUMS.txt \
+            -print0 |
+            sort -z |
+            xargs -0 sha256sum > SHA256SUMS.txt
+
+          cat SHA256SUMS.txt
+
+      - name: Upload container validation evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sydrel-cli-container-validation
+          path: ${{ runner.temp }}/sydrel-container-evidence/
+          if-no-files-found: error
+          retention-days: 14
