@@ -49,8 +49,7 @@ MODEL_NAME = "synthetic-customer-churn"
 MODEL_VERSION = "v1"
 
 EXPECTED_WHEEL_HASH = (
-    "36dc51a12eb3df98cfe9d20cbfec32dc4"
-    "a34e0e428263c79b9d708a40578d2f8"
+    "28dea8069586d6dafac1a9c60c257a196791741c69962d8429431c4882a388a6"
 )
 
 
@@ -62,8 +61,8 @@ def write_json(filename, content):
 
 
 def verify_installation():
-    assert version("sydrel") == "0.2.1"
-    assert sydrel.__version__ == "0.2.1"
+    assert version("sydrel") == "0.2.2"
+    assert sydrel.__version__ == "0.2.2"
 
     assert Path(sydrel.__file__).resolve().is_relative_to(
         Path(sys.prefix).resolve()
@@ -87,7 +86,7 @@ def verify_installation():
     source = urlsplit(download["url"])
     if source.scheme == "file":
         wheel = Path(url2pathname(source.path))
-        assert wheel.name == "sydrel-0.2.1-py3-none-any.whl"
+        assert wheel.name == "sydrel-0.2.2-py3-none-any.whl"
         assert hashlib.sha256(wheel.read_bytes()).hexdigest() == EXPECTED_WHEEL_HASH
         print("Installation source: local copy of verified official wheel")
     else:
@@ -222,6 +221,13 @@ def business_summary(payload):
 
     primary = diagnosis.get("primary_cause") or {}
 
+    critical_checks = [
+        item for item in gate["evaluations"]
+        if item["rule_id"] == "quality.no_critical_issues"
+    ]
+    assert len(critical_checks) == 1
+    assert critical_checks[0]["action"] == "fail"
+
     return {
         "health_score": report["health_score"],
         "gate_status": gate["status"],
@@ -233,6 +239,7 @@ def business_summary(payload):
         "drift_score": report["drift"]["drift_score"],
         "drifted_features": report["drift"]["drifted_features"],
         "quality_failure_score": report["quality"]["failure_score"],
+        "critical_quality_check_passed": critical_checks[0]["passed"],
         "is_incident": diagnosis["is_incident"],
         "primary_cause": primary.get("category"),
         "recommended_action": plan["recommended_action"],
@@ -360,6 +367,8 @@ policy = ReliabilityPolicy(
     encoding="utf-8",
 )
 
+assert policy.quality.fail_on_critical is True
+
 print("Reliability policy:", policy.name)
 print("Minimum required accuracy: 90%")
 
@@ -367,7 +376,7 @@ print("\n=== VALIDATE PUBLIC CLI AND REFERENCE PROFILE ===")
 
 cli_version = run_cli("cli-version", ["version"])
 
-assert cli_version.stdout.strip() == "sydrel 0.2.1"
+assert cli_version.stdout.strip() == "sydrel 0.2.2"
 
 run_cli(
     "policy-validation",
@@ -486,6 +495,7 @@ for name, expected_status, expected_exit in (
     )
 
     if name == "healthy":
+        assert sdk_summary["critical_quality_check_passed"] is True
         assert not sdk_summary["is_incident"]
         assert sdk_summary["recommended_action"] == "notify_only"
 

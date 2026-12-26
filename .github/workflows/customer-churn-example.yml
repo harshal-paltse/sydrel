@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   external-example:
-    name: Verify published Sydrel v0.2.1 integration
+    name: Verify published Sydrel v0.2.2 integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

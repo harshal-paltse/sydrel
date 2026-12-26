@@ -1,6 +1,6 @@
 # Customer churn reliability demo
 
-This example uses the **published Sydrel v0.2.1 Alpha** package with a
+This example uses the **published Sydrel v0.2.2 Alpha** package with a
 trained scikit-learn model. It runs independently of Sydrel's source tree,
 server, database, dashboard, and model-upload API.
 
@@ -65,7 +65,9 @@ to run this example.
 
 The demo compares SDK and CLI business results and verifies the accuracy
 floor, drift failures, evidence-based incident diagnosis, and the v0.2.1
-mixed-signal remediation correction. The degraded batch has low model
+mixed-signal remediation correction. It also verifies that
+the default critical-quality rule is evaluated by both the SDK
+and CLI. The degraded batch has low model
 accuracy despite high model confidence. Its primary suspected cause is
 covariate shift, with secondary evidence of upstream data corruption.
 The planner recommends quarantining potentially unsuitable data rather

@@ -41,7 +41,7 @@ jobs:
           target-col: actual
           conf-col: confidence
           strict: "false"
-          sydrel-version: "0.2.1"
+          sydrel-version: "0.2.2"
           install-source: action-checkout
           artifact-name: ml-reliability-report
 
@@ -60,9 +60,35 @@ jobs:
 
 ---
 
+## Critical Data-Quality Enforcement
+
+Starting with v0.2.2, the reliability gate independently fails
+when a quality report contains a critical issue. This applies
+even when the aggregate quality failure score is below its
+configured blocking threshold.
+
+Existing policies that omit `quality.fail_on_critical` inherit
+the new default of `true`. This is an intentional change in
+gate behavior.
+
+An explicit compatibility opt-out is available:
+
+    quality:
+      fail_on_critical: false
+
+Disabling this independent check does not disable schema
+validation, aggregate quality thresholds, or enabled custom
+rules. Custom rules can continue to evaluate the numeric
+`quality.critical_issue_count` metric.
+
+Review existing policies and expected gate outcomes before
+upgrading a deployment workflow to v0.2.2.
+
+---
+
 ## How External Invocation Works Safely
 
-1. **Zero dependency on caller's `pyproject.toml`:** By default (`install-source: action-checkout`), the action installs `sydrel[cli]` directly from `${{ github.action_path }}/../../..` into `${{ runner.temp }}/sydrel-gate-venv`, verifying `name = "sydrel"` and matching `version` in Sydrel's `pyproject.toml`. For PyPI installation, callers can use matching published versions (for example, `install-source: pypi:0.2.0` with `sydrel-version: "0.2.0"`) (or pin a commit with `install-source: git:<40-char-sha>` or verified wheel with `install-source: wheel:<path>` + `wheel-sha256`).
+1. **Zero dependency on caller's `pyproject.toml`:** By default (`install-source: action-checkout`), the action installs `sydrel[cli]` directly from `${{ github.action_path }}/../../..` into `${{ runner.temp }}/sydrel-gate-venv`, verifying `name = "sydrel"` and matching `version` in Sydrel's `pyproject.toml`. For PyPI installation, callers can use matching published versions (for example, `install-source: pypi:0.2.2` with `sydrel-version: "0.2.2"`) (or pin a commit with `install-source: git:<40-char-sha>` or verified wheel with `install-source: wheel:<path>` + `wheel-sha256`).
 2. **Deployment blocking:** `sydrel check` returns exit code `1` whenever any `fail`-level policy rule triggers (or a `warn`-level rule when `strict: "true"`). Because `deploy` declares `needs: [reliability-gate]`, policy failures automatically prevent deployment.
 3. **Sanitized artifact uploads:** Both Markdown and JSON reports are sanitized to strip runner paths and redact accidental credentials/API keys before being appended to `$GITHUB_STEP_SUMMARY` and uploaded via `actions/upload-artifact` (retained 14 days, even when the gate fails).
 4. **Input injection hardening:** All action inputs are passed through environment variables inside bash scripts instead of raw `${{ inputs.* }}` string interpolation.
