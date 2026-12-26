@@ -14,14 +14,19 @@ RUN set -eux; \
     echo "3d770191ea14e38a4c5d7009d5283d15c209531f02237a7e894af2102fc68e9a  /build/requirements.lock" \
         | sha256sum --check -; \
     python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)'; \
-    python3 -m pip --isolated install \
+    python3 -m venv --without-pip /build/validation-venv; \
+    python3 -m pip --isolated --python /build/validation-venv install \
         --index-url https://pypi.org/simple/ \
         --only-binary=:all: \
         --require-hashes \
         --no-cache-dir \
-        --target /opt/sydrel/site-packages \
+        --ignore-installed \
         --requirement /build/requirements.lock; \
-    PYTHONPATH=/opt/sydrel/site-packages python3 -m pip check; \
+    python3 -m pip --isolated --python /build/validation-venv check; \
+    /build/validation-venv/bin/python -I -c 'import importlib.metadata as m, pathlib, re; norm = lambda n: re.sub(r"[-_.]+", "-", n).lower(); expected = dict(re.findall(r"^([a-z0-9-]+)(?:\[cli\])?==(\S+) --hash=sha256:[a-f0-9]{64}$", pathlib.Path("/build/requirements.lock").read_text(), re.M)); pairs = [(norm(d.metadata["Name"]), d.version) for d in m.distributions()]; assert len(expected) == 20; assert len(pairs) == 20; assert dict(pairs) == expected, pairs; print("PASS: Isolated dependency inventory matches all 20 locked packages")'; \
+    mkdir -p /opt/sydrel/site-packages; \
+    site_dir="$(/build/validation-venv/bin/python -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
+    cp -a "$site_dir/." /opt/sydrel/site-packages/; \
     mkdir -p /opt/sydrel/bin /workspace; \
     printf '%s\n' '#!/usr/bin/env python3' \
         'from importlib.metadata import distribution' \

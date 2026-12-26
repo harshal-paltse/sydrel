@@ -55,7 +55,7 @@ jobs:
           printf '%s\n' "$RUNTIME" > "$EVIDENCE/runtime-image.txt"
 
           sha256sum --check <<'SUMS'
-          2cb1707a9307aa26fea7be708628d88450463c1c95b78292b38d4cfb6d16dd55  docker/cli/Dockerfile.hardened
+          c1b9b702b3c933d6a3f46e5fabde38142e068c7ce7192d72eb6df9478a220136  docker/cli/Dockerfile.hardened
           e9c08e687085c54fbc229cceb8d849c85515caa9bbafbe6da96eb1343ade6f51  docker/cli/hardened_runtime_check.py
           3d770191ea14e38a4c5d7009d5283d15c209531f02237a7e894af2102fc68e9a  docker/cli/requirements-linux-amd64.lock
           SUMS
@@ -143,6 +143,20 @@ jobs:
             --file "$CONTEXT/Dockerfile" \
             "$CONTEXT" \
             2>&1 | tee "$EVIDENCE/build-log.txt"
+
+      - name: Remove temporary registry credentials
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          config="$RUNNER_TEMP/authenticated-docker-config"
+          if [ -d "$config" ]; then
+            docker --config "$config" logout dhi.io >/dev/null 2>&1 || true
+            rm -rf -- "$config"
+          fi
+          test ! -e "$config"
+          echo "DOCKER_CONFIG=$HOME/.docker" >> "$GITHUB_ENV"
 
       - name: Record and verify candidate image identity
         shell: bash
@@ -327,17 +341,6 @@ jobs:
 
           print("PASS: No HIGH or CRITICAL findings reported.")
           PY
-
-      - name: Remove temporary registry credentials
-        if: always()
-        shell: bash
-        run: |
-          config="$RUNNER_TEMP/authenticated-docker-config"
-          if [ -d "$config" ]; then
-            docker --config "$config" logout dhi.io >/dev/null 2>&1 || true
-            rm -rf -- "$config"
-          fi
-          echo "DOCKER_CONFIG=$HOME/.docker" >> "$GITHUB_ENV"
 
       - name: Generate diagnostic evidence checksums
         if: always()
