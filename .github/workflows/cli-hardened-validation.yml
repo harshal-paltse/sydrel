@@ -73,16 +73,27 @@ jobs:
 
           test "$(wc -l < "$CONTEXT/requirements-linux-amd64.lock")" -eq 20
 
-      - name: Verify anonymous registry access and base identities
+      - name: Verify authenticated registry access and base identities
         shell: bash
+        env:
+          DHI_USERNAME: ${{ secrets.DHI_USERNAME }}
+          DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
         run: |
           set -euo pipefail
 
-          ANONYMOUS_CONFIG="$RUNNER_TEMP/anonymous-docker-config"
+          ANONYMOUS_CONFIG="$RUNNER_TEMP/authenticated-docker-config"
 
           mkdir -p "$ANONYMOUS_CONFIG"
           printf '{}\n' > "$ANONYMOUS_CONFIG/config.json"
 
+          set +x
+          : "${DHI_USERNAME:?Missing DHI_USERNAME secret}"
+          : "${DHI_TOKEN:?Missing DHI_TOKEN secret}"
+          export DOCKER_CONFIG="$RUNNER_TEMP/authenticated-docker-config"
+          chmod 700 "$DOCKER_CONFIG"
+          printf '%s\n' "$DHI_TOKEN" | docker login dhi.io --username "$DHI_USERNAME" --password-stdin
+          unset DHI_TOKEN DHI_USERNAME
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
           docker --config "$ANONYMOUS_CONFIG" pull \
             --platform linux/amd64 "$BUILDER" \
             2>&1 | tee "$EVIDENCE/builder-pull.txt"
@@ -316,6 +327,17 @@ jobs:
 
           print("PASS: No HIGH or CRITICAL findings reported.")
           PY
+
+      - name: Remove temporary registry credentials
+        if: always()
+        shell: bash
+        run: |
+          config="$RUNNER_TEMP/authenticated-docker-config"
+          if [ -d "$config" ]; then
+            docker --config "$config" logout dhi.io >/dev/null 2>&1 || true
+            rm -rf -- "$config"
+          fi
+          echo "DOCKER_CONFIG=$HOME/.docker" >> "$GITHUB_ENV"
 
       - name: Generate diagnostic evidence checksums
         if: always()
