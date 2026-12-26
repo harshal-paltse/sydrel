@@ -1,0 +1,304 @@
+name: Sydrel CLI Base Comparison
+
+on:
+  push:
+    branches:
+      - feat/cli-container
+    paths:
+      - ".github/workflows/cli-base-comparison.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-base-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Compare ${{ matrix.candidate }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: trixie
+            base: docker.io/library/python@sha256:c0f2c86bffc717a7b42cb53ff6022ff5f51f25f355ef496fca4b06b316e78fcd
+          - candidate: bookworm
+            base: docker.io/library/python@sha256:139b4d7d7a59d354cc889099e972f4b3e1652b71ee03209024e74c76660d8ac7
+
+    env:
+      CANDIDATE: ${{ matrix.candidate }}
+      PYTHON_BASE: ${{ matrix.base }}
+      IMAGE: sydrel-cli:comparison-${{ matrix.candidate }}
+      LOCK_SHA256: 3d770191ea14e38a4c5d7009d5283d15c209531f02237a7e894af2102fc68e9a
+      LOCK_BASE64: "YW5ub3RhdGVkLWRvYz09MC4wLjcgLS1oYXNoPXNoYTI1Njo2YmMzMWJiYmVjNmRmYWFlZGMxNjc2ZGJjMTFkYmRhOTZmZTIyYTJiNWM0MDBlOWViYWQxMTNmZWM0NGE5ZGM2CmFubm90YXRlZC10eXBlcz09MC44LjAgLS1oYXNoPXNoYTI1NjpmMDcyZjRkODA0ZWEzNTllNGVhZjE5OGIxYWY3YThiMDk0Mzg4MWE4N2YzMWJiNzY0ZjhiZjIxOWJiOTQxOWUwCm1hcmtkb3duLWl0LXB5PT00LjQuMCAtLWhhc2g9c2hhMjU2OjU0YWFiZjIyYmU1YzIyMmZiNjI2N2FhMTFiZWQ0YzYxNjY1OGM3Y2VlMWJhMGRjOWJkODdhMWUzMjU4Mzk1YWQKbWR1cmw9PTAuMS4yIC0taGFzaD1zaGEyNTY6ODQwMDhhNDFlNTE2MTVhNDlmYzk5NjYxOTFmZjkxNTA5ZTNjNDBiOTM5MTc2ZTY0M2ZkNTBhNWMyMTk2YjhmOApudW1weT09Mi41LjUgLS1oYXNoPXNoYTI1Njo3MDRkODE5MjY1ZTVkMTA2NGQ5MzI5NjhlOWVlODVmZmYyMTAzY2NjNzhjMDViODc4YzA2OTQzYmEyN2I4NTA3CnBhbmRhcz09My4xLjIgLS1oYXNoPXNoYTI1NjpmZDlkYjRlMzQzYmRlYTc5NDljMWRhYThjNTMyODM5ZWJmM2FiMDAxNzZiNDM1YjUxY2Q4NTI4YWYxZTNkMDQ1CnB5YXJyb3c9PTI3LjAuMCAtLWhhc2g9c2hhMjU2OmI3YzQyMTVkMTIzMGQ3YWY0ZjUzYzg4MDEwYmQ5NGEzMGQ5MWM1YjZmYzc1YjRlMmRiYzQ5ZGQzNjZlOWZkNjkKcHlkYW50aWMtY29yZT09Mi41MC41IC0taGFzaD1zaGEyNTY6NDcwYmJjMjQ5NTM2N2Y2MGQzY2E4NDlhODAzOWU0YzE2NDcwMWQxMDYzN2U3NzQzZjQ0MjdkOTI2NTFiZGI2ZApweWRhbnRpYz09Mi4xNC40IC0taGFzaD1zaGEyNTY6NjUzYTJhZDlmNmQ4ODU4NTI5Yzc3YzcyNzE3ZDBlYTk5MWQ2YzY4MzdmZTY4MzI0NmIyZjRiMmJiZmMzZmFkYwpweWdtZW50cz09Mi4yMS4xIC0taGFzaD1zaGEyNTY6MjVhYmVjMTdlNDY0YWQ0MmNlODA2MDZhMGYyZjlkOTA5N2M1OTg2OGUxNjhlYzQxZjI4NjIwYzFkNzRmMTVlNgpweXRob24tZGF0ZXV0aWw9PTQuMC4wIC0taGFzaD1zaGEyNTY6YTVlMjQ2Zjc5ZWI4MDQ3NWU2OTFiZjkzODYyY2VhZDk4ZGVjZDhhNDk4Y2Y1M2JhMDUxNmZjZGMwZjUwZGMxYwpweXlhbWw9PTYuMC41IC0taGFzaD1zaGEyNTY6MTZhYTlkZTdmNmUzZjcxOTM2YTRiZDEzMWIwMGZlOTY4YTM1YzU5NjRhZTdhMmFmNjM5NWM2OTY4Njg2MDQyNgpyaWNoPT0xNS4wLjAgLS1oYXNoPXNoYTI1NjozM2JkNGVmNzQyMzJmYjczZmU5Mjc5YTI1NzcxODQwN2YxNjljMDliNzhhODdhZDNkMjk2ZjU0OGUyN2RlMGJiCnNjaXB5PT0xLjE4LjEgLS1oYXNoPXNoYTI1NjpmNTVmYTg3YjZjNjEyZWNkNmIwNThmMTY3YzUzMjMxYjFkMTRlNDEyZWZlMzYxZDNkNmUzOGIzNjMxYzczMjE4CnNoZWxsaW5naGFtPT0xLjUuNCAtLWhhc2g9c2hhMjU2OjdlY2ZmZjhmMmZkNzI2MTZmNzQ4MTA0MDQ3NWE2NWIyYmY4YWY5MGE1NmM4OTE0MDg1MmQxMTIwMzI0ZTg2ODYKc3lkcmVsW2NsaV09PTAuMi4yIC0taGFzaD1zaGEyNTY6MjhkZWE4MDY5NTg2ZDZkYWZhYzFhOWM2MGMyNTdhMTk2NzkxNzQxYzY5OTYyZDg0Mjk0MzFjNDg4MmEzODhhNgp0eXBlcj09MC4zMC4xIC0taGFzaD1zaGEyNTY6NTk4ODg3YTFhNDM2N2QwZDJmZjNkOTQwMDZlMzVhNjBhY2Q0MTBhNjkxMWM2M2QxZGY0MjUwZTcwMzkxYjBiZAp0eXBpbmctZXh0ZW5zaW9ucz09NC4xNi4wIC0taGFzaD1zaGEyNTY6NDgxY2FhNDgxMzc0ZTgxM2MxYjE3NmFkYTE0ZTk3ZjFmNjdhNDUzOWNlOWNmZWIzZjM1MGQ3OGQ2MzcwYzJlOAp0eXBpbmctaW5zcGVjdGlvbj09MC40LjUgLS1oYXNoPXNoYTI1NjpiYzIxMDUzNTQ0MmIzOWUxYmYyODA1ZTBjN2ExN2RmZDZhNGFjZTc2MGM4NGM3ZjdkMTYyNDVkMjNhNmIxYzM5CnR6ZGF0YT09MjAyNi42IC0taGFzaD1zaGEyNTY6MGExMGVlYzZlMTNlZjE2YjYyN2ZhYmVkOWE1ZjJiYTYxYTYyYjFjNjdmMzI3MzA1ZjRlN2U0MTJhNzBiNGFlYwo="
+
+    steps:
+      - name: Checkout comparison source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Prepare isolated build context
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/comparison-evidence"
+          context="$RUNNER_TEMP/comparison-context"
+
+          mkdir -p "$evidence" "$context"
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+          printf '%s\n' "$GITHUB_SHA" > "$evidence/source-commit.txt"
+          printf '%s\n' "$PYTHON_BASE" > "$evidence/base-image.txt"
+
+          printf '%s' "$LOCK_BASE64" |
+            base64 --decode > "$context/requirements-linux-amd64.lock"
+
+          printf '%s  %s\n' \
+            "$LOCK_SHA256" \
+            "$context/requirements-linux-amd64.lock" |
+            sha256sum --check -
+
+          cp "$context/requirements-linux-amd64.lock" "$evidence/"
+
+          python3 - "$context" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          context = Path(sys.argv[1])
+          source = Path("docker/cli/Dockerfile").read_text(
+              encoding="utf-8"
+          )
+
+          start = "RUN set -eux;"
+          end = "    groupadd --gid 10001 sydrel;"
+
+          if source.count(start) != 1 or source.count(end) != 1:
+              raise RuntimeError("Unexpected Dockerfile structure.")
+
+          start_index = source.index(start)
+          end_index = source.index(end)
+
+          if end_index <= start_index:
+              raise RuntimeError("Invalid installation boundaries.")
+
+          install = """COPY requirements-linux-amd64.lock /tmp/requirements.lock
+
+          RUN set -eux; \\
+              python -m pip --isolated install \\
+                  --index-url https://pypi.org/simple/ \\
+                  --only-binary=:all: \\
+                  --require-hashes \\
+                  --no-cache-dir \\
+                  --requirement /tmp/requirements.lock; \\
+              python -m pip check; \\
+              test "$(sydrel version)" = "sydrel 0.2.2"; \\
+              rm -f /tmp/requirements.lock; \\
+          """
+
+          generated = (
+              source[:start_index]
+              + install
+              + source[end_index:]
+          )
+
+          if generated.count("--require-hashes") != 1:
+              raise RuntimeError("Hash enforcement missing.")
+
+          if 'USER 10001:10001' not in generated:
+              raise RuntimeError("Non-root runtime missing.")
+
+          lock = (
+              context / "requirements-linux-amd64.lock"
+          ).read_text(encoding="utf-8").splitlines()
+
+          pattern = (
+              r"^[a-z0-9-]+(?:\[cli\])?=="
+              r"[a-zA-Z0-9.+-]+ --hash=sha256:[a-f0-9]{64}$"
+          )
+
+          if len(lock) != 20 or not all(
+              re.fullmatch(pattern, line) for line in lock
+          ):
+              raise RuntimeError("Invalid dependency lock.")
+
+          (context / "Dockerfile").write_text(
+              generated, encoding="utf-8"
+          )
+
+          print(generated)
+          PY
+
+          cp "$context/Dockerfile" "$evidence/generated-Dockerfile"
+
+      - name: Pull immutable candidate base
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker pull --platform linux/amd64 "$PYTHON_BASE"
+
+          docker image inspect "$PYTHON_BASE" \
+            > "$RUNNER_TEMP/comparison-evidence/base-inspect.json"
+
+          test "$(docker image inspect "$PYTHON_BASE" \
+            --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
+
+      - name: Build hash-locked candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          context="$RUNNER_TEMP/comparison-context"
+
+          docker build \
+            --platform linux/amd64 \
+            --pull \
+            --no-cache \
+            --build-arg "PYTHON_BASE=$PYTHON_BASE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" \
+            --file "$context/Dockerfile" \
+            "$context"
+
+      - name: Record candidate image identity
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/comparison-evidence"
+
+          docker image inspect "$IMAGE" > "$evidence/image-inspect.json"
+
+          docker image inspect "$IMAGE" --format '{{.Id}}' \
+            > "$evidence/image-id.txt"
+
+          docker image inspect "$IMAGE" --format '{{.Size}}' \
+            > "$evidence/image-size.txt"
+
+          test "$(docker image inspect "$IMAGE" \
+            --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
+
+      - name: Verify container runtime
+        id: runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 docker/cli/smoke_test.py "$IMAGE" |
+            tee "$RUNNER_TEMP/comparison-evidence/runtime-tests.txt"
+
+          grep -F "ALL CONTAINER SMOKE TESTS PASSED" \
+            "$RUNNER_TEMP/comparison-evidence/runtime-tests.txt"
+
+      - name: Verify installed dependency inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/comparison-evidence"
+
+          docker run --rm \
+            --network=none \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --entrypoint python \
+            "$IMAGE" \
+            -m pip list --format=json \
+            > "$evidence/dependency-inventory.json"
+
+          docker run --rm \
+            --network=none \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --entrypoint python \
+            "$IMAGE" \
+            -m pip check
+
+          python3 - "$evidence" <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          evidence = Path(sys.argv[1])
+
+          def normalize(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          expected = {}
+
+          for line in (
+              evidence / "requirements-linux-amd64.lock"
+          ).read_text().splitlines():
+              requirement = line.split()[0]
+              name, version = requirement.split("==", 1)
+              name = normalize(name.split("[")[0])
+              if name in expected:
+                  raise RuntimeError("Duplicate locked package.")
+              expected[name] = version
+
+          actual = {
+              normalize(item["name"]): item["version"]
+              for item in json.loads(
+                  (evidence / "dependency-inventory.json").read_text()
+              )
+              if normalize(item["name"]) != "pip"
+          }
+
+          if expected != actual:
+              raise RuntimeError(
+                  f"Dependency mismatch: expected={expected}, actual={actual}"
+              )
+
+          print("ALL LOCKED DEPENDENCIES VERIFIED")
+          PY
+
+      - name: Scan candidate vulnerabilities
+        id: security
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: ${{ env.IMAGE }}
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: "1"
+          format: json
+          output: ${{ runner.temp }}/comparison-evidence/trivy-results.json
+
+      - name: Generate diagnostic evidence manifest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence="$RUNNER_TEMP/comparison-evidence"
+
+          test -d "$evidence"
+          cd "$evidence"
+
+          find . -maxdepth 1 -type f \
+            ! -name SHA256SUMS.txt \
+            -print0 |
+            sort -z |
+            xargs -0 -r sha256sum > SHA256SUMS.txt
+
+          test -s SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Upload candidate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sydrel-cli-comparison-${{ matrix.candidate }}
+          path: ${{ runner.temp }}/comparison-evidence/
+          if-no-files-found: error
+          retention-days: 14
