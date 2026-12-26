@@ -1,4 +1,4 @@
-# Evaluate Sydrel v0.2.1 Alpha
+# Evaluate Sydrel v0.2.2 Alpha
 
 **The Reliability Layer for AI.** Start here if you want to try the published Python package without cloning or deploying Sydrel.
 
@@ -15,7 +15,7 @@ mkdir sydrel-demo
 cd sydrel-demo
 python3 --version
 python3 -m venv .venv
-./.venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple/ "sydrel[cli]==0.2.1"
+./.venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple/ "sydrel[cli]==0.2.2"
 ./.venv/bin/python -m pip check
 ./.venv/bin/sydrel version
 ```
@@ -27,12 +27,12 @@ mkdir sydrel-demo
 cd sydrel-demo
 py -3.11 --version
 py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip --isolated install --index-url https://pypi.org/simple/ "sydrel[cli]==0.2.1"
+.\.venv\Scripts\python.exe -m pip --isolated install --index-url https://pypi.org/simple/ "sydrel[cli]==0.2.2"
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\sydrel.exe version
 ```
 
-Expected version: `sydrel 0.2.1`. No shell activation or execution-policy change is required. If dependencies are blocked by your platform security policy, do not weaken the policy; record the problem instead.
+Expected version: `sydrel 0.2.2`. No shell activation or execution-policy change is required. If dependencies are blocked by your platform security policy, do not weaken the policy; record the problem instead.
 
 ## 2. Generate synthetic example data
 

@@ -198,6 +198,14 @@ model safety, or production readiness.
 - Strict CI/CD enforcement.
 - Machine-readable evaluation reports.
 
+Since v0.2.2, critical data-quality issues independently block
+reliability gates by default, even when the aggregate quality
+failure score is below its blocking threshold. Existing schema
+checks and aggregate thresholds remain enforced. Applications
+that explicitly require the previous behavior can set
+`quality.fail_on_critical: false`. Custom rules can evaluate
+`quality.critical_issue_count`.
+
 ### Evidence-Based Incident Diagnosis
 
 - Ranked root-cause hypotheses.
@@ -405,7 +413,7 @@ gate decision and incident diagnosis.
 
 For a complete external integration using a trained scikit-learn
 classifier, see the [customer churn reliability demo](https://github.com/harshal-paltse/sydrel/tree/main/examples/customer-churn).
-It installs the published Sydrel v0.2.1 package, trains a model on
+It installs the published Sydrel v0.2.2 package, trains a model on
 synthetic data, evaluates independent healthy and corrupted batches,
 and compares SDK and CLI gate decisions and remediation recommendations.
 

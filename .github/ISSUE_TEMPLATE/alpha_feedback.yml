@@ -14,7 +14,7 @@ body:
     attributes:
       label: Evaluation environment
       description: Sydrel version (or not installed), OS, Python version
-      placeholder: "Example: Sydrel 0.2.1, Linux, Python 3.12"
+      placeholder: "Example: Sydrel 0.2.2, Linux, Python 3.12"
     validations:
       required: true
   - type: dropdown
