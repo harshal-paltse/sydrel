@@ -55,7 +55,7 @@ jobs:
           printf '%s\n' "$RUNTIME" > "$EVIDENCE/runtime-image.txt"
 
           sha256sum --check <<'SUMS'
-          c1b9b702b3c933d6a3f46e5fabde38142e068c7ce7192d72eb6df9478a220136  docker/cli/Dockerfile.hardened
+          d8a0e3403a416fbc213444ce0e5e54b8ba1c162bce8ba1c57f420fc09a206c2f  docker/cli/Dockerfile.hardened
           e9c08e687085c54fbc229cceb8d849c85515caa9bbafbe6da96eb1343ade6f51  docker/cli/hardened_runtime_check.py
           3d770191ea14e38a4c5d7009d5283d15c209531f02237a7e894af2102fc68e9a  docker/cli/requirements-linux-amd64.lock
           SUMS

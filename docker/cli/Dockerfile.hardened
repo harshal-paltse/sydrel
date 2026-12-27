@@ -57,9 +57,17 @@ ENV PYTHONUNBUFFERED=1 \
 COPY --from=builder /opt/sydrel /opt/sydrel
 COPY --from=builder --chown=10001:10001 /workspace /workspace
 
+# Bind the launcher to the actual minimal runtime interpreter.
+# This avoids requiring /usr/bin/env at container startup.
+USER 0
+RUN ["python3", "-c", "import os, pathlib, sys; p = pathlib.Path('/opt/sydrel/bin/sydrel'); raw = p.read_bytes(); first, sep, body = raw.partition(b'\\n'); assert sep and first == b'#!/usr/bin/env python3', first; exe = pathlib.Path(sys.executable); assert exe.is_absolute() and exe.is_file(); assert os.access(exe, os.X_OK); encoded = os.fsencode(str(exe)); assert not any(c in encoded for c in b' \\t\\r\\n'); assert len(encoded) + 3 <= 127; print('Runtime /usr/bin/env exists:', pathlib.Path('/usr/bin/env').exists()); print('Runtime Python interpreter:', exe); p.write_bytes(b'#!' + encoded + b'\\n' + body); assert p.stat().st_mode & 0o777 == 0o755; print('PASS: Runtime-specific CLI launcher configured')"]
+
 WORKDIR /workspace
 
 USER 10001:10001
+
+# Fail the image build if the final non-root CLI cannot execute.
+RUN ["python3", "-c", "import os, subprocess; assert os.getuid() == 10001; assert os.getgid() == 10001; result = subprocess.check_output(['sydrel', 'version'], text=True).strip(); assert result == 'sydrel 0.2.2', result; print('PASS: Final non-root CLI launcher:', result)"]
 
 ENTRYPOINT ["sydrel"]
 CMD ["--help"]
