@@ -361,10 +361,55 @@ jobs:
 
   deploy-gate-check:
     name: Deployment Eligibility Gate
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     needs: [core-lint, core-test, gate-verification, frontend-build, security-scan, evidently-compatibility]
     permissions:
       contents: read
     steps:
       - name: Confirm all reliability and security gates passed
-        run: echo "All CI, security, build, and reliability gates passed; deployment permitted."
+        env:
+          CI_JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          expected = (
+              "core-lint",
+              "core-test",
+              "gate-verification",
+              "frontend-build",
+              "security-scan",
+              "evidently-compatibility",
+          )
+
+          try:
+              results = json.loads(os.environ["CI_JOB_RESULTS"])
+          except (KeyError, ValueError) as exc:
+              raise SystemExit("Deployment blocked: invalid CI results.") from exc
+
+          if not isinstance(results, dict):
+              raise SystemExit("Deployment blocked: invalid CI result structure.")
+
+          missing = sorted(set(expected) - set(results))
+          unexpected = sorted(set(results) - set(expected))
+          failed = []
+
+          for name in expected:
+              job = results.get(name)
+              outcome = job.get("result") if isinstance(job, dict) else None
+
+              print(f"{name}: {outcome}")
+
+              if outcome != "success":
+                  failed.append(name)
+
+          if missing or unexpected or failed:
+              print("Missing required jobs:", missing)
+              print("Unexpected jobs:", unexpected)
+              print("Non-successful required jobs:", failed)
+              raise SystemExit("Deployment blocked: mandatory CI checks did not all pass.")
+
+          print("All CI, security, build, and reliability gates passed; deployment permitted.")
+          PY
