@@ -90,6 +90,24 @@ Open `reliability-report.json` in a text editor. Record the actual gate decision
 | WARN | 0 | 1 |
 | FAIL | 1 | 1 |
 
+### Observed evaluation result
+
+One automated Windows Python 3.12 evaluation of the published
+v0.2.2 package, using automatic dependency resolution and a
+cold pip cache, produced the following results:
+
+| Measurement | Observed result |
+|---|---:|
+| Package installation | 62.17 seconds |
+| Healthy reliability check | 2.44 seconds |
+| Time to first JSON report | 98.72 seconds |
+| Healthy gate | PASS |
+| Healthy exit code | 0 |
+| Healthy reliability score | 98.2/100 |
+
+These measurements describe one synthetic-data evaluation.
+They are not performance guarantees or human onboarding timings.
+
 ## 4. Diagnose the result
 
 Linux / macOS:
@@ -106,15 +124,88 @@ Windows PowerShell:
 
 Inspect the available reliability signals and recommendations. Do not execute remediation against real systems.
 
-## 5. Try a trained model or CI integration
+## 5. Try a degraded candidate
+
+Keep the existing reference profile and default reliability
+policy. Do not change thresholds to force a particular result.
+
+Save the following as `generate_degraded.py`:
+
+```python
+import pandas as pd
+
+healthy = pd.read_csv("cur.csv")
+degraded = healthy.copy()
+
+degraded["income"] = float("nan")
+degraded["age"] = [1000 + i for i in range(len(degraded))]
+degraded["prediction"] = 1
+degraded["actual"] = 0
+degraded["confidence"] = 0.30
+
+degraded.to_csv("degraded.csv", index=False)
+```
+
+Linux / macOS:
+
+```bash
+./.venv/bin/python generate_degraded.py
+./.venv/bin/sydrel check degraded.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence --format json --out-file degraded-report.json
+echo "CLI exit code: $?"
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe generate_degraded.py
+.\.venv\Scripts\sydrel.exe check degraded.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence --format json --out-file degraded-report.json
+Write-Host "CLI exit code: $LASTEXITCODE"
+```
+
+The expected outcome is FAIL with exit code 1.
+This is intentional. Run each command separately so an expected
+nonzero exit does not prevent inspection of the report.
+
+Compare `degraded-report.json` with the healthy reliability report.
+
+Linux / macOS:
+
+```bash
+./.venv/bin/sydrel diagnose degraded.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\sydrel.exe diagnose degraded.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence
+```
+
+In the observed Windows v0.2.2 evaluation:
+
+| Result | Healthy | Degraded |
+|---|---:|---:|
+| Reliability score | 98.2/100 | 51/100 |
+| Gate decision | PASS | FAIL |
+| CLI exit code | 0 | 1 |
+| Policy failures | 0 | 4 |
+| Recommended action | `notify_only` | `quarantine_batch` |
+
+The degraded candidate contains deliberately corrupted synthetic
+data, not a real trained model or production incident.
+The recommendation does not execute a quarantine, deployment
+or remediation action.
+
+Record your actual result if it differs from the observed values.
+
+## 6. Try a trained model or CI integration
 
 - [Customer churn example](https://github.com/harshal-paltse/sydrel/tree/main/examples/customer-churn): a trained scikit-learn model with synthetic data.
-- [Independent ML consumer demo](https://github.com/harshal-paltse/sydrel-ml-reliability-demo#local-quick-start): follow the consumer README to compare healthy PASS (exit 0), degraded FAIL (exit 1), and operational errors (exit 2 in the consumer runner). The demonstrated environment is Linux with Python 3.12; Windows and macOS consumer runs are exploratory.
+- [Independent ML consumer demo](https://github.com/harshal-paltse/sydrel-ml-reliability-demo#local-quick-start): follow the consumer README to compare healthy PASS (exit 0), degraded FAIL (exit 1), and operational errors (exit 2 in the consumer runner). The v0.2.2 consumer integration passed local Windows Python 3.12 validation and Linux pull request and post-merge CI validation. macOS consumer runtime validation remains pending.
 - [CI integration guide](https://github.com/harshal-paltse/sydrel/blob/main/docs/ci-integration.md): integrate the reusable gate into a sandbox project.
 
 These demos are founder-maintained, use synthetic data and do not deploy or remediate production systems. The standalone smoke test above does not itself demonstrate required GitHub check enforcement.
 
-## 6. Share voluntary Alpha feedback
+## 7. Share voluntary Alpha feedback
 
 [Submit Alpha evaluation feedback](https://github.com/harshal-paltse/sydrel/issues/new?template=alpha_feedback.yml) (GitHub sign-in required), or visit [GitHub Issues](https://github.com/harshal-paltse/sydrel/issues).
 

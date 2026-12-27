@@ -95,8 +95,8 @@ Sydrel Alpha package from PyPI rather than importing this source tree.
 It trains a scikit-learn customer churn model on synthetic data and
 checks candidate evidence against a versioned reliability policy.
 
-In a controlled test on December 24, 2026, a required reliability gate
-failed on a degraded candidate pull request. A healthy manual experiment
+In a controlled test on December 24, 2026, using Sydrel v0.2.1,
+a required reliability gate failed on a degraded candidate pull request. A healthy manual experiment
 on the **same candidate commit** passed without replacing the failed
 required check or changing the pull request's `BLOCKED` merge state.
 
@@ -113,6 +113,14 @@ required check or changing the pull request's `BLOCKED` merge state.
 - [Required degraded reliability run](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/actions/runs/51593074921)
 - [Passing manual experiment on the same commit](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/actions/runs/51640600324)
 - [Active main-branch reliability ruleset](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/rules/30425659)
+
+The consumer demonstration was subsequently upgraded to Sydrel v0.2.2.
+Local Windows Python 3.12 validation and Linux pull request and post-merge
+CI validation passed with the existing reliability regression contract.
+
+- [v0.2.2 consumer upgrade PR](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/pull/4)
+- [Passing v0.2.2 pull request CI](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/actions/runs/52098965292)
+- [Passing v0.2.2 post-merge CI](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/actions/runs/52099768442)
 
 The failed gate recommended batch quarantine; no deployment or remediation
 was executed. Merge enforcement depends on correctly configured required
@@ -284,128 +292,30 @@ CLI, CI/CD integration, and optional server.
 
 ## Five-Minute Quick Start
 
-### Prerequisites
+Start with the [published-package quick start](QUICK_START.md).
+It covers isolated installation, synthetic datasets, policy
+validation, and healthy and degraded reliability checks.
 
-- Python 3.11 or newer.
-- No Git checkout, server, database, Node.js or Docker is required
-  for this standalone CLI example.
-
-### 1. Create a Working Directory
-
-```bash
-mkdir sydrel-demo
-cd sydrel-demo
-```
-
-### 2. Create a Virtual Environment
+Use Python 3.11 or 3.12 and install the reproducible CLI
+example in a dedicated virtual environment:
 
 ```bash
-python -m venv .venv
+python -m pip install "sydrel[cli]==0.2.2"
 ```
 
-Linux / macOS:
+No Git checkout, database, server, Node.js or Docker is
+required for the standalone example.
 
-```bash
-source .venv/bin/activate
-```
+One automated Windows Python 3.12 evaluation generated its
+first JSON reliability report in 98.72 seconds, including
+cold package installation. The healthy candidate received
+PASS (exit 0), and a separate degraded test received FAIL
+(exit 1) with a batch quarantine recommendation.
 
-Windows PowerShell:
+Five minutes is an onboarding target, not a guarantee.
+Human onboarding time has not yet been measured.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-### 3. Install Sydrel from PyPI
-
-Install the currently published Alpha release with CLI support:
-
-```bash
-python -m pip install "sydrel[cli]"
-```
-
-Verify the installation:
-
-```bash
-sydrel version
-```
-
-The command displays the installed Sydrel version. For reproducible installations, pin an exact published version.
-
-### 4. Generate Example Data
-
-Create a file named `generate_example.py`:
-
-```python
-import pandas as pd
-
-reference = pd.DataFrame({
-    "income": [50000 + (i % 10) * 1000 for i in range(200)],
-    "age": [25 + (i % 20) for i in range(200)],
-})
-
-current = pd.DataFrame({
-    "income": [50000 + (i % 10) * 1000 for i in range(120)],
-    "age": [25 + (i % 20) for i in range(120)],
-    "prediction": [i % 2 for i in range(120)],
-    "actual": [i % 2 for i in range(120)],
-    "confidence": [0.91] * 120,
-})
-
-reference.to_csv("ref.csv", index=False)
-current.to_csv("cur.csv", index=False)
-
-print("Example datasets generated successfully.")
-```
-
-Run:
-
-```bash
-python generate_example.py
-```
-
-These datasets contain synthetic predictions and labels
-for demonstrating the reliability workflow. They do not
-represent a trained or independently evaluated model.
-
-### 5. Initialize a Reliability Policy
-
-```bash
-sydrel init --model-name credit-risk --out sydrel.yaml
-```
-
-Validate the policy:
-
-```bash
-sydrel policy-validate sydrel.yaml
-```
-
-### 6. Build a Reference Profile
-
-```bash
-sydrel profile ref.csv --model-name credit-risk --model-version v1 --out reference_profile.json
-```
-
-### 7. Run a Reliability Check
-
-```bash
-sydrel check cur.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence
-```
-
-Generate a JSON report:
-
-```bash
-sydrel check cur.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence --format json --out-file reliability-report.json
-```
-
-### 8. Diagnose Reliability Issues
-
-```bash
-sydrel diagnose cur.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence
-```
-
-Sydrel evaluates the available reliability signals,
-applies the configured policy, and produces a structured
-gate decision and incident diagnosis.
+See [QUICK_START.md](QUICK_START.md) for the complete procedure.
 
 ---
 
