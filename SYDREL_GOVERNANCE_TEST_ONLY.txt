@@ -1,0 +1,10 @@
+SYDREL GOVERNANCE PROTECTION VERIFICATION
+
+TEMPORARY TEST FILE - DO NOT MERGE.
+
+Purpose:
+Verify that protected main requires mandatory CI evidence.
+
+No application behavior or CI workflow is modified.
+
+This temporary branch and pull request will be removed after verification.
