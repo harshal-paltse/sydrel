@@ -61,7 +61,7 @@ postgres = [
 ]
 evidently = [
     "evidently==0.7.23",
-    "pandas==2.3.3",
+    "pandas==3.1.2",
 ]
 safe-models = [
     "skops>=0.13.0",
