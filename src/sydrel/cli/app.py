@@ -19,12 +19,14 @@ from sydrel.core.types import GateStatus, TaskType
 from sydrel.drift.profile import build_reference_profile
 from sydrel.policy.schema import ReliabilityPolicy
 from sydrel.sdk.monitor import CheckBundle, Monitor
+from sydrel.cli.verification import app as _verification_command_app
 
 app = typer.Typer(
     name="sydrel",
     help="Sydrel: The Reliability Layer for AI — drift, quality, policy gating, and incident diagnosis.",
     no_args_is_help=True,
 )
+app.add_typer(_verification_command_app, name="verify")
 console = Console()
 
 
