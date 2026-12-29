@@ -9,10 +9,12 @@ from sydrel.verification.types import VerificationPlan
 
 PLANNING_SCHEMA_VERSION = 1
 
-_SUPPORTED_PLANNING_FRAMEWORKS = frozenset({
-    "pandas",
-    "scikit-learn",
-})
+_SUPPORTED_PLANNING_FRAMEWORKS = frozenset(
+    {
+        "pandas",
+        "scikit-learn",
+    }
+)
 
 _UTILITY_FRAMEWORKS = frozenset({"numpy"})
 
@@ -48,9 +50,7 @@ class PlanningReport:
     def plan(self) -> VerificationPlan:
         """Return the mandatory check IDs, not execution permission."""
 
-        return VerificationPlan(tuple(
-            check.check_id for check in self.checks
-        ))
+        return VerificationPlan(tuple(check.check_id for check in self.checks))
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -59,17 +59,11 @@ class PlanningReport:
             "execution_authorized": False,
             "frameworks": list(self.frameworks),
             "dataset_candidates": list(self.dataset_candidates),
-            "entrypoint_candidates": list(
-                self.entrypoint_candidates
-            ),
+            "entrypoint_candidates": list(self.entrypoint_candidates),
             "coverage_blockers": list(self.coverage_blockers),
-            "pending_requirements": list(
-                self.pending_requirements
-            ),
+            "pending_requirements": list(self.pending_requirements),
             "mandatory_check_ids": list(self.plan.check_ids),
-            "checks": [
-                check.to_dict() for check in self.checks
-            ],
+            "checks": [check.to_dict() for check in self.checks],
         }
 
 
@@ -81,9 +75,7 @@ _PROJECT_CHECKS = (
     ),
     CheckProposal(
         check_id="project.coverage",
-        description=(
-            "Establish supported framework and verification coverage."
-        ),
+        description=("Establish supported framework and verification coverage."),
         evidence_required=(
             "confirmed_frameworks",
             "supported_checks",
@@ -103,9 +95,7 @@ _PROJECT_CHECKS = (
 _DATA_CHECKS = (
     CheckProposal(
         check_id="data.selection",
-        description=(
-            "Confirm dataset paths, roles and permitted input scope."
-        ),
+        description=("Confirm dataset paths, roles and permitted input scope."),
         evidence_required=(
             "approved_candidate_dataset",
             "dataset_roles",
@@ -121,9 +111,7 @@ _DATA_CHECKS = (
     ),
     CheckProposal(
         check_id="data.quality",
-        description=(
-            "Evaluate data integrity against the approved policy."
-        ),
+        description=("Evaluate data integrity against the approved policy."),
         evidence_required=(
             "candidate_dataset",
             "approved_quality_policy",
@@ -131,9 +119,7 @@ _DATA_CHECKS = (
     ),
     CheckProposal(
         check_id="data.drift",
-        description=(
-            "Compare candidate data with an approved reference."
-        ),
+        description=("Compare candidate data with an approved reference."),
         evidence_required=(
             "approved_reference_profile",
             "candidate_dataset",
@@ -145,9 +131,7 @@ _DATA_CHECKS = (
 _MODEL_CHECKS = (
     CheckProposal(
         check_id="model.split_overlap",
-        description=(
-            "Check for detectable overlap between approved data splits."
-        ),
+        description=("Check for detectable overlap between approved data splits."),
         evidence_required=(
             "training_split",
             "evaluation_split",
@@ -156,9 +140,7 @@ _MODEL_CHECKS = (
     ),
     CheckProposal(
         check_id="model.performance_regression",
-        description=(
-            "Compare candidate model metrics with an approved baseline."
-        ),
+        description=("Compare candidate model metrics with an approved baseline."),
         evidence_required=(
             "candidate_evaluation",
             "approved_baseline_metrics",
@@ -181,11 +163,7 @@ def propose_verification(
 
     supported = frameworks & _SUPPORTED_PLANNING_FRAMEWORKS
 
-    unsupported = (
-        frameworks
-        - _SUPPORTED_PLANNING_FRAMEWORKS
-        - _UTILITY_FRAMEWORKS
-    )
+    unsupported = frameworks - _SUPPORTED_PLANNING_FRAMEWORKS - _UTILITY_FRAMEWORKS
 
     blockers: list[str] = []
 
@@ -213,11 +191,13 @@ def propose_verification(
     if supported:
         checks.extend(_DATA_CHECKS)
 
-        requirements.extend((
-            "select_candidate_dataset_and_roles",
-            "approve_dataset_schema",
-            "approve_reference_profile",
-        ))
+        requirements.extend(
+            (
+                "select_candidate_dataset_and_roles",
+                "approve_dataset_schema",
+                "approve_reference_profile",
+            )
+        )
 
         if not discovery.dataset_references:
             requirements.append("provide_missing_dataset_reference")
@@ -225,11 +205,13 @@ def propose_verification(
     if "scikit-learn" in supported:
         checks.extend(_MODEL_CHECKS)
 
-        requirements.extend((
-            "provide_evaluation_split_evidence",
-            "define_overlap_identity",
-            "approve_baseline_model_metrics",
-        ))
+        requirements.extend(
+            (
+                "provide_evaluation_split_evidence",
+                "define_overlap_identity",
+                "approve_baseline_model_metrics",
+            )
+        )
 
     return PlanningReport(
         frameworks=discovery.frameworks,

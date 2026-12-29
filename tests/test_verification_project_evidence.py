@@ -1,10 +1,10 @@
 """Project evidence regressions with real static discovery and local inputs."""
 
-from dataclasses import replace
 import json
+import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 import pandas as pd
@@ -13,8 +13,10 @@ from sydrel import Monitor, ReliabilityPolicy
 from sydrel.verification.discovery import discover_project
 from sydrel.verification.planning import propose_verification
 from sydrel.verification.project_evidence import (
-    DatasetSelection, ProjectEvidenceAuthorization,
-    collect_approved_project_evidence, prepare_project_evidence,
+    DatasetSelection,
+    ProjectEvidenceAuthorization,
+    collect_approved_project_evidence,
+    prepare_project_evidence,
 )
 from sydrel.verification.types import VerificationOutcome as O
 
@@ -24,15 +26,19 @@ SCAN = "sydrel.verification.project_evidence.discover_project"
 class ProjectEvidenceTests(unittest.TestCase):
     @staticmethod
     def data(rows):
-        return pd.DataFrame({
-            "income": [50000 + (i % 10) * 1000 for i in range(rows)],
-            "age": [25 + i % 20 for i in range(rows)],
-        })
+        return pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(rows)],
+                "age": [25 + i % 20 for i in range(rows)],
+            }
+        )
 
     @classmethod
     def setUpClass(cls):
         cls.reference = Monitor(
-            cls.data(200), model_name="project-evidence", model_version="v1",
+            cls.data(200),
+            model_name="project-evidence",
+            model_version="v1",
         ).reference
 
     def setUp(self):
@@ -42,13 +48,17 @@ class ProjectEvidenceTests(unittest.TestCase):
         self.write_source()
         self.policy = ReliabilityPolicy(model_name="project-evidence")
         self.selection = DatasetSelection(
-            "private-ref", "private-candidate",
-            "reference_profile", "candidate_dataset", "in_memory",
+            "private-ref",
+            "private-candidate",
+            "reference_profile",
+            "candidate_dataset",
+            "in_memory",
         )
 
     def write_source(self, extra=""):
         (self.root / "pipeline.py").write_text(
-            "import pandas as pd\n" + extra
+            "import pandas as pd\n"
+            + extra
             + "pd.read_csv('private-dataset.csv')\n"
             + "raise RuntimeError('must never execute')\n",
             encoding="utf-8",
@@ -62,8 +72,10 @@ class ProjectEvidenceTests(unittest.TestCase):
         if planning is None:
             planning = propose_verification(discovery)
         inputs = dict(
-            confirmed_frameworks=discovery.frameworks, policy=self.policy,
-            reference=self.reference, candidate=self.data(120),
+            confirmed_frameworks=discovery.frameworks,
+            policy=self.policy,
+            reference=self.reference,
+            candidate=self.data(120),
             selection=self.selection,
         )
         inputs.update(overrides)
@@ -71,15 +83,20 @@ class ProjectEvidenceTests(unittest.TestCase):
 
     @staticmethod
     def approval(request, **overrides):
-        flags = dict(approved=True, discovery_confirmed=True,
-                     scope_approved=True, policy_approved=True,
-                     datasets_approved=True)
+        flags = dict(
+            approved=True,
+            discovery_confirmed=True,
+            scope_approved=True,
+            policy_approved=True,
+            datasets_approved=True,
+        )
         flags.update(overrides)
         return ProjectEvidenceAuthorization(request, **flags)
 
     def collect(self, request, **flags):
         return collect_approved_project_evidence(
-            request, authorization=self.approval(request, **flags),
+            request,
+            authorization=self.approval(request, **flags),
         )
 
     @staticmethod
@@ -92,12 +109,13 @@ class ProjectEvidenceTests(unittest.TestCase):
         self.assertTrue(report.collection_started)
         self.assertEqual(report.project_checks_outcome, O.PASS)
         self.assertEqual(len(report.checks), 4)
-        self.assertEqual(report.verification_report.missing_check_ids,
-                         ("data.schema", "data.quality", "data.drift"))
+        self.assertEqual(
+            report.verification_report.missing_check_ids,
+            ("data.schema", "data.quality", "data.drift"),
+        )
         self.assertEqual(report.verification_report.outcome, O.INCONCLUSIVE)
         self.assertFalse(report.verification_report.accepted)
-        self.assertEqual(report.pending_requirements,
-                         request._planning.pending_requirements)
+        self.assertEqual(report.pending_requirements, request._planning.pending_requirements)
         self.assertFalse(report.to_dict()["project_acceptance_assessed"])
         self.assertFalse((self.root / "private-dataset.csv").exists())
 
@@ -106,8 +124,7 @@ class ProjectEvidenceTests(unittest.TestCase):
         planning = propose_verification(discovery)
         with patch(SCAN) as scan:
             request = self.prepare(discovery=discovery, planning=planning)
-            self.assertFalse(collect_approved_project_evidence(
-                request).collection_started)
+            self.assertFalse(collect_approved_project_evidence(request).collection_started)
             for denied in (False, None, 1, "yes"):
                 report = self.collect(request, approved=denied)
                 self.assertFalse(report.collection_started)
@@ -118,7 +135,8 @@ class ProjectEvidenceTests(unittest.TestCase):
         first, second = self.prepare(), self.prepare()
         with patch(SCAN) as scan:
             report = collect_approved_project_evidence(
-                second, authorization=self.approval(first),
+                second,
+                authorization=self.approval(first),
             )
             self.assertFalse(report.collection_started)
             scan.assert_not_called()
@@ -126,7 +144,8 @@ class ProjectEvidenceTests(unittest.TestCase):
     def test_general_approval_is_not_specific_approval(self):
         request = self.prepare()
         report = collect_approved_project_evidence(
-            request, authorization=ProjectEvidenceAuthorization(request, True),
+            request,
+            authorization=ProjectEvidenceAuthorization(request, True),
         )
         self.assertTrue(report.collection_started)
         self.assertEqual(set(self.outcomes(report).values()), {O.INCONCLUSIVE})
@@ -144,8 +163,9 @@ class ProjectEvidenceTests(unittest.TestCase):
                     report = self.collect(request, **{flag: value})
                     self.assertEqual(self.outcomes(report)[check_id], O.INCONCLUSIVE)
                     self.assertFalse(report.verification_report.accepted)
-        self.assertEqual(self.outcomes(self.collect(
-            request, policy_approved=False))["data.selection"], O.PASS)
+        self.assertEqual(
+            self.outcomes(self.collect(request, policy_approved=False))["data.selection"], O.PASS
+        )
 
     def test_discovery_change_prevents_stale_approval(self):
         request = self.prepare()
@@ -223,7 +243,9 @@ class ProjectEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 DatasetSelection(*selection)
         for params in (
-            dict(policy=None), dict(reference=None), dict(selection=None),
+            dict(policy=None),
+            dict(reference=None),
+            dict(selection=None),
             dict(candidate="private-dataset.csv"),
         ):
             with self.assertRaises(TypeError):
@@ -267,8 +289,14 @@ class ProjectEvidenceTests(unittest.TestCase):
         second = self.collect(self.prepare()).to_dict()
         self.assertEqual(first, second)
         serialized = json.dumps(first, sort_keys=True)
-        for value in ("private-ref", "private-candidate", "private-dataset.csv",
-                      "pipeline.py", "50000", str(self.root)):
+        for value in (
+            "private-ref",
+            "private-candidate",
+            "private-dataset.csv",
+            "pipeline.py",
+            "50000",
+            str(self.root),
+        ):
             self.assertNotIn(value, serialized)
 
 

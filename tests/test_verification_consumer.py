@@ -3,10 +3,10 @@
 import importlib.util
 import io
 import json
+import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from sydrel.verification import (
@@ -30,7 +30,6 @@ SKLEARN_CAPABILITY = demo.sklearn_capability()
 
 
 class ConsumerVerificationTests(unittest.TestCase):
-
     def checked(self, mode, scenario="healthy", approved=True, code=0):
         payload, actual = demo.run_demo(
             mode,
@@ -70,14 +69,16 @@ class ConsumerVerificationTests(unittest.TestCase):
 
     def test_plan_only_does_not_prepare_train_or_collect(self):
 
-        with patch.object(
-            demo,
-            "prepare_request",
-        ) as prepare, patch.object(
-            demo,
-            "verify_approved_project",
-        ) as execute:
-
+        with (
+            patch.object(
+                demo,
+                "prepare_request",
+            ) as prepare,
+            patch.object(
+                demo,
+                "verify_approved_project",
+            ) as execute,
+        ):
             for mode in demo.SCENARIOS:
                 result = self.checked(
                     mode,
@@ -93,9 +94,7 @@ class ConsumerVerificationTests(unittest.TestCase):
                 self.assertFalse(result["execution_authorized"])
                 self.assertFalse(result["training_performed"])
 
-                self.assertFalse(
-                    result["planning"]["execution_authorized"]
-                )
+                self.assertFalse(result["planning"]["execution_authorized"])
 
             prepare.assert_not_called()
             execute.assert_not_called()
@@ -103,7 +102,6 @@ class ConsumerVerificationTests(unittest.TestCase):
     def test_request_without_authorization_is_blocked(self):
 
         with TemporaryDirectory() as tmp:
-
             root = Path(tmp)
 
             demo._write_fixture(root, "pandas")
@@ -231,21 +229,23 @@ class ConsumerVerificationTests(unittest.TestCase):
     def test_optional_unavailable_returns_error_without_fallback(self):
         out = io.StringIO()
 
-        with patch.object(
-            demo,
-            "sklearn_capability",
-            return_value="IMPORT_UNAVAILABLE",
-        ), patch.object(
-            demo,
-            "prepare_request",
-        ) as prepare, patch.object(
-            demo,
-            "verify_approved_project",
-        ) as execute, redirect_stdout(out):
-
-            code = demo.main(
-                ["--mode", "sklearn", "--approve"]
-            )
+        with (
+            patch.object(
+                demo,
+                "sklearn_capability",
+                return_value="IMPORT_UNAVAILABLE",
+            ),
+            patch.object(
+                demo,
+                "prepare_request",
+            ) as prepare,
+            patch.object(
+                demo,
+                "verify_approved_project",
+            ) as execute,
+            redirect_stdout(out),
+        ):
+            code = demo.main(["--mode", "sklearn", "--approve"])
 
         payload = json.loads(out.getvalue())
 

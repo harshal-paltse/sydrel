@@ -19,18 +19,21 @@ from sydrel.verification import project_evidence as project
 from sydrel.verification.discovery import DiscoveryReport, discover_project
 from sydrel.verification.planning import PlanningReport, propose_verification
 from sydrel.verification.tabular import (
-    TABULAR_GATE_CHECK_ID, TabularGateEvidence, evaluate_tabular_gate,
+    TABULAR_GATE_CHECK_ID,
+    TabularGateEvidence,
+    evaluate_tabular_gate,
 )
 from sydrel.verification.types import (
-    CheckResult, VerificationOutcome as O, VerificationPlan, VerificationReport,
+    CheckResult,
+    VerificationPlan,
+    VerificationReport,
 )
+from sydrel.verification.types import VerificationOutcome as O
 
 PROJECT_IDS = tuple(project.PROJECT_IDS)
 DATA_IDS = tuple(tab.TABULAR_EVIDENCE_PLAN.check_ids)
 MODEL_IDS = tuple(model.MODEL_PLAN.check_ids)
 SUPPORTED = frozenset({"pandas", "scikit-learn", "numpy"})
-
-
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -84,8 +87,7 @@ class UnifiedVerificationReport:
 
     @property
     def unresolved_requirements(self) -> tuple[str, ...]:
-        return tuple(x for x in self.pending_requirements
-                     if x not in self.resolved_requirements)
+        return tuple(x for x in self.pending_requirements if x not in self.resolved_requirements)
 
     @property
     def outcome(self) -> O:
@@ -95,9 +97,14 @@ class UnifiedVerificationReport:
             return O.ERROR
         if observed is O.FAIL or gate is O.FAIL:
             return O.FAIL
-        if (not self.collection_started or self.coverage_blockers
-                or self.unresolved_requirements or gate is None
-                or gate is O.INCONCLUSIVE or observed is O.INCONCLUSIVE):
+        if (
+            not self.collection_started
+            or self.coverage_blockers
+            or self.unresolved_requirements
+            or gate is None
+            or gate is O.INCONCLUSIVE
+            or observed is O.INCONCLUSIVE
+        ):
             return O.INCONCLUSIVE
         if observed is O.WARN or gate is O.WARN:
             return O.WARN
@@ -121,8 +128,12 @@ class UnifiedVerificationReport:
             "resolved_requirements": list(self.resolved_requirements),
             "unresolved_requirements": list(self.unresolved_requirements),
             "coverage_blockers": list(self.coverage_blockers),
-            "component_coverage": None if self.component_coverage is None else self.component_coverage.value,
-            "aggregate_gate_outcome": None if self.aggregate_gate_outcome is None else self.aggregate_gate_outcome.value,
+            "component_coverage": None
+            if self.component_coverage is None
+            else self.component_coverage.value,
+            "aggregate_gate_outcome": None
+            if self.aggregate_gate_outcome is None
+            else self.aggregate_gate_outcome.value,
             "mandatory_checks": check_report,
             "tabular_evidence": [x.to_dict() for x in self.tabular_evidence],
             "model_evidence": None if self.model_report is None else self.model_report.to_dict(),
@@ -132,12 +143,16 @@ class UnifiedVerificationReport:
 def _seal(request: PreparedUnifiedVerification) -> str:
     p, m = request._project, request._model
     value = [
-        project._seal(p), None if m is None else model._seal(m),
-        model._plain(request._identity), model._plain(request._labels),
-        model._plain(request._predictions), model._plain(request._confidences),
+        project._seal(p),
+        None if m is None else model._seal(m),
+        model._plain(request._identity),
+        model._plain(request._labels),
+        model._plain(request._predictions),
+        model._plain(request._confidences),
     ]
-    raw = json.dumps(value, sort_keys=True, ensure_ascii=True,
-                     separators=(",", ":"), allow_nan=False)
+    raw = json.dumps(
+        value, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False
+    )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -145,22 +160,33 @@ def _signals_valid(labels, predictions, confidences, rows: int) -> None:
     if (labels is None) != (predictions is None):
         raise ValueError("Explicit binary labels and predictions must be paired.")
     for seq in (labels, predictions):
-        if seq is not None and (type(seq) is not tuple or len(seq) != rows
-                                or any(type(x) is not int or x not in (0, 1) for x in seq)):
+        if seq is not None and (
+            type(seq) is not tuple
+            or len(seq) != rows
+            or any(type(x) is not int or x not in (0, 1) for x in seq)
+        ):
             raise ValueError("Expected row-aligned binary signals.")
     if confidences is not None and (
-        type(confidences) is not tuple or len(confidences) != rows
-        or not all(type(x) in (int, float) and 0 <= x <= 1
-                   and math.isfinite(x) for x in confidences)
+        type(confidences) is not tuple
+        or len(confidences) != rows
+        or not all(
+            type(x) in (int, float) and 0 <= x <= 1 and math.isfinite(x) for x in confidences
+        )
     ):
         raise ValueError("Expected row-aligned finite confidences in [0, 1].")
 
 
 def prepare_unified_verification(
-    project_path: str | Path, discovery: DiscoveryReport, planning: PlanningReport,
-    *, confirmed_frameworks: tuple[str, ...], policy: ReliabilityPolicy,
-    reference: ReferenceProfile, candidate: pd.DataFrame,
-    selection: project.DatasetSelection, split: model.SplitEvidence | None = None,
+    project_path: str | Path,
+    discovery: DiscoveryReport,
+    planning: PlanningReport,
+    *,
+    confirmed_frameworks: tuple[str, ...],
+    policy: ReliabilityPolicy,
+    reference: ReferenceProfile,
+    candidate: pd.DataFrame,
+    selection: project.DatasetSelection,
+    split: model.SplitEvidence | None = None,
     performance: model.PerformanceEvidence | None = None,
     candidate_identity: model.RowIdentityContract | None = None,
     tabular_labels: tuple[int, ...] | None = None,
@@ -169,9 +195,14 @@ def prepare_unified_verification(
 ) -> PreparedUnifiedVerification:
     """Snapshot once; no discovery rescan, SDK check or metric execution."""
     p = project.prepare_project_evidence(
-        project_path, discovery, planning,
-        confirmed_frameworks=confirmed_frameworks, policy=policy,
-        reference=reference, candidate=candidate, selection=selection,
+        project_path,
+        discovery,
+        planning,
+        confirmed_frameworks=confirmed_frameworks,
+        policy=policy,
+        reference=reference,
+        candidate=candidate,
+        selection=selection,
     )
     needs_model = "scikit-learn" in planning.frameworks
     if candidate_identity is not None and type(candidate_identity) is not model.RowIdentityContract:
@@ -181,10 +212,19 @@ def prepare_unified_verification(
     if not needs_model and any(x is not None for x in (split, performance, candidate_identity)):
         raise ValueError("Unplanned model evidence is not permitted.")
     _signals_valid(tabular_labels, tabular_predictions, confidences, len(p._candidate))
-    m = model.prepare_model_evidence(p._planning, split=split, performance=performance) if needs_model else None
+    m = (
+        model.prepare_model_evidence(p._planning, split=split, performance=performance)
+        if needs_model
+        else None
+    )
     request = PreparedUnifiedVerification(
-        p, m, deepcopy(candidate_identity), tabular_labels,
-        tabular_predictions, confidences, "",
+        p,
+        m,
+        deepcopy(candidate_identity),
+        tabular_labels,
+        tabular_predictions,
+        confidences,
+        "",
     )
     return replace(request, _seal=_seal(request))
 
@@ -192,10 +232,11 @@ def prepare_unified_verification(
 def _intact(request: PreparedUnifiedVerification) -> bool:
     try:
         p, m = request._project, request._model
-        return (project._seal(p) == p._seal
-                and (m is None or (model._seal(m) == m._seal
-                                   and m._planning == p._planning))
-                and _seal(request) == request._seal)
+        return (
+            project._seal(p) == p._seal
+            and (m is None or (model._seal(m) == m._seal and m._planning == p._planning))
+            and _seal(request) == request._seal
+        )
     except Exception:
         return False
 
@@ -207,8 +248,10 @@ def _supported(request: PreparedUnifiedVerification) -> bool:
     if request._model is not None:
         expected.update(MODEL_IDS)
     return (
-        bool(frameworks & {"pandas", "scikit-learn"}) and frameworks <= SUPPORTED
-        and not p.coverage_blockers and set(p.plan.check_ids) == expected
+        bool(frameworks & {"pandas", "scikit-learn"})
+        and frameworks <= SUPPORTED
+        and not p.coverage_blockers
+        and set(p.plan.check_ids) == expected
         and (("scikit-learn" in frameworks) == (request._model is not None))
     )
 
@@ -229,8 +272,11 @@ def _binding_ok(request: PreparedUnifiedVerification) -> bool:
             return False
         if m._performance is not None:
             ev, candidate = m._performance.evaluation, m._performance.candidate
-            if (ev.identity != identity or ev.row_ids != rows
-                    or candidate.model_id != request._project._reference.model_version):
+            if (
+                ev.identity != identity
+                or ev.row_ids != rows
+                or candidate.model_id != request._project._reference.model_version
+            ):
                 return False
         return True
     except Exception:
@@ -239,14 +285,19 @@ def _binding_ok(request: PreparedUnifiedVerification) -> bool:
 
 def _extract(report, expected_type, planning, allowed: tuple[str, ...]):
     """Only internally collected, plan-matched, unique expected check results."""
-    if (type(report) is not expected_type or report.plan != planning.plan
-            or report.pending_requirements != planning.pending_requirements
-            or report.coverage_blockers != planning.coverage_blockers):
+    if (
+        type(report) is not expected_type
+        or report.plan != planning.plan
+        or report.pending_requirements != planning.pending_requirements
+        or report.coverage_blockers != planning.coverage_blockers
+    ):
         raise ValueError("Component report scope mismatch.")
     checks = report.checks
-    if (type(checks) is not tuple
-            or any(type(x) is not CheckResult for x in checks)
-            or (checks and report.collection_started is not True)):
+    if (
+        type(checks) is not tuple
+        or any(type(x) is not CheckResult for x in checks)
+        or (checks and report.collection_started is not True)
+    ):
         raise ValueError("Invalid component results.")
     VerificationReport(VerificationPlan(allowed), checks)
     return checks
@@ -263,19 +314,23 @@ def _integrated_coverage(request, authorization, original, checks):
         return prior
     model_ids = MODEL_IDS if request._model is not None else ()
     prior_expected = (
-        prior.outcome is O.INCONCLUSIVE
-        and prior.summary == "coverage_limits_or_unconfirmed_scope"
-        if model_ids else prior.outcome is O.PASS
+        prior.outcome is O.INCONCLUSIVE and prior.summary == "coverage_limits_or_unconfirmed_scope"
+        if model_ids
+        else prior.outcome is O.PASS
     )
     available = (
-        discovery.outcome is O.PASS and authorization.scope_approved is True
-        and _supported(request) and prior_expected
+        discovery.outcome is O.PASS
+        and authorization.scope_approved is True
+        and _supported(request)
+        and prior_expected
         and p._confirmed_frameworks == tuple(p._planning.frameworks)
         and set(original.unavailable_check_ids) == set(model_ids)
     )
     return CheckResult(
-        "project.coverage", O.PASS if available else O.INCONCLUSIVE,
-        "integrated_check_availability_confirmed" if available
+        "project.coverage",
+        O.PASS if available else O.INCONCLUSIVE,
+        "integrated_check_availability_confirmed"
+        if available
         else "integrated_coverage_unresolved",
     )
 
@@ -284,39 +339,58 @@ def _tabular_run(request, authorization):
     """One approved gate; reuse 6B's independent validators on that same bundle."""
     p, m = request._project, request._model
     labels, predictions = request._labels, request._predictions
-    if (m is not None and m._performance is not None
-            and authorization.row_binding_approved is True
-            and authorization.performance_approved is True):
+    if (
+        m is not None
+        and m._performance is not None
+        and authorization.row_binding_approved is True
+        and authorization.performance_approved is True
+    ):
         perf = m._performance
         split = m._split if authorization.split_approved is True else None
-        if (model._performance_issue(perf, split) is None
-                and perf.evaluation.task == "binary_classification"):
+        if (
+            model._performance_issue(perf, split) is None
+            and perf.evaluation.task == "binary_classification"
+        ):
             labels = perf.evaluation.labels
             predictions = perf.candidate.predictions
     prepared = tab.prepare_tabular_evidence_collection(
-        p._planning, p._reference, p._candidate, policy=p._policy,
-        y_pred=predictions, y_true=labels, confidences=request._confidences,
+        p._planning,
+        p._reference,
+        p._candidate,
+        policy=p._policy,
+        y_pred=predictions,
+        y_true=labels,
+        confidences=request._confidences,
     )
-    if (type(prepared) is not tab.PreparedEvidenceCollection
-            or prepared._planning != p._planning
-            or prepared.scope.plan_sha256 != tab._fingerprint(p._planning)
-            or prepared.scope.model_name != p._reference.model_name
-            or prepared.scope.model_version != p._reference.model_version
-            or prepared.scope.reference_features != len(p._reference.features)
-            or (prepared.scope.rows, prepared.scope.columns) != p._candidate.shape
-            or prepared._reference.model_dump(mode="json") != p._reference.model_dump(mode="json")
-            or prepared._policy.model_dump(mode="json") != p._policy.model_dump(mode="json")
-            or prepared._y_true != labels or prepared._y_pred != predictions
-            or prepared._confidences != request._confidences):
+    if (
+        type(prepared) is not tab.PreparedEvidenceCollection
+        or prepared._planning != p._planning
+        or prepared.scope.plan_sha256 != tab._fingerprint(p._planning)
+        or prepared.scope.model_name != p._reference.model_name
+        or prepared.scope.model_version != p._reference.model_version
+        or prepared.scope.reference_features != len(p._reference.features)
+        or (prepared.scope.rows, prepared.scope.columns) != p._candidate.shape
+        or prepared._reference.model_dump(mode="json") != p._reference.model_dump(mode="json")
+        or prepared._policy.model_dump(mode="json") != p._policy.model_dump(mode="json")
+        or prepared._y_true != labels
+        or prepared._y_pred != predictions
+        or prepared._confidences != request._confidences
+    ):
         raise ValueError("Prepared tabular scope mismatch.")
     pd.testing.assert_frame_equal(prepared._candidate, p._candidate, check_exact=True)
     raw = evaluate_tabular_gate(
-        prepared._reference.model_copy(deep=True), prepared._candidate.copy(deep=True),
-        policy=prepared._policy.model_copy(deep=True), y_pred=predictions,
-        y_true=labels, confidences=request._confidences,
+        prepared._reference.model_copy(deep=True),
+        prepared._candidate.copy(deep=True),
+        policy=prepared._policy.model_copy(deep=True),
+        y_pred=predictions,
+        y_true=labels,
+        confidences=request._confidences,
     )
-    if (type(raw) is not TabularGateEvidence or type(raw.result) is not CheckResult
-            or raw.result.check_id != TABULAR_GATE_CHECK_ID):
+    if (
+        type(raw) is not TabularGateEvidence
+        or type(raw.result) is not CheckResult
+        or raw.result.check_id != TABULAR_GATE_CHECK_ID
+    ):
         raise ValueError("Unexpected aggregate gate evidence.")
     items = tab._collect_checks(raw, prepared)
     if type(items) is not tuple or any(type(x) is not tab.IndependentCheckEvidence for x in items):
@@ -330,16 +404,25 @@ def _tabular_run(request, authorization):
 
 def _resolved(planning, checks, authorization, model_report):
     outcomes = {x.check_id: x.outcome for x in checks}
+
     def passed(name: str) -> bool:
         return outcomes.get(name) is O.PASS
+
     selection = passed("data.selection") and authorization.scope_approved is True
-    split_measured = (model_report is not None and model_report.split_counts is not None
-                      and outcomes.get(model.SPLIT_ID) in (O.PASS, O.FAIL))
-    performance_measured = (model_report is not None and bool(model_report.metrics)
-                            and outcomes.get(model.PERFORMANCE_ID) in (O.PASS, O.FAIL))
+    split_measured = (
+        model_report is not None
+        and model_report.split_counts is not None
+        and outcomes.get(model.SPLIT_ID) in (O.PASS, O.FAIL)
+    )
+    performance_measured = (
+        model_report is not None
+        and bool(model_report.metrics)
+        and outcomes.get(model.PERFORMANCE_ID) in (O.PASS, O.FAIL)
+    )
     fulfilled = {
         "confirm_discovery_hints": passed("project.discovery"),
-        "approve_verification_scope": passed("project.discovery") and authorization.scope_approved is True,
+        "approve_verification_scope": passed("project.discovery")
+        and authorization.scope_approved is True,
         "approve_reliability_policy": passed("policy.approval"),
         "establish_execution_adapter_availability": passed("project.coverage"),
         "select_candidate_dataset_and_roles": selection,
@@ -347,13 +430,15 @@ def _resolved(planning, checks, authorization, model_report):
         "approve_reference_profile": selection and authorization.reference_approved is True,
         "provide_evaluation_split_evidence": split_measured,
         "define_overlap_identity": split_measured and authorization.row_binding_approved is True,
-        "approve_baseline_model_metrics": performance_measured and authorization.performance_approved is True,
+        "approve_baseline_model_metrics": performance_measured
+        and authorization.performance_approved is True,
     }
     return tuple(x for x in planning.pending_requirements if fulfilled.get(x, False))
 
 
 def verify_approved_project(
-    request: PreparedUnifiedVerification, *,
+    request: PreparedUnifiedVerification,
+    *,
     authorization: UnifiedVerificationAuthorization | None = None,
 ) -> UnifiedVerificationReport:
     """Collect only authorized actual evidence and derive bounded acceptance."""
@@ -369,42 +454,72 @@ def verify_approved_project(
 
     def finish(reason, error=False):
         ordered = tuple(checks[x] for x in planning.plan.check_ids if x in checks)
-        resolved = _resolved(planning, ordered, authorization, model_report) if (
-            type(authorization) is UnifiedVerificationAuthorization
-            and authorization.request is request and authorization.approved is True
-        ) else ()
+        resolved = (
+            _resolved(planning, ordered, authorization, model_report)
+            if (
+                type(authorization) is UnifiedVerificationAuthorization
+                and authorization.request is request
+                and authorization.approved is True
+            )
+            else ()
+        )
         return UnifiedVerificationReport(
-            planning.plan, planning.pending_requirements, planning.coverage_blockers,
-            started, reason, ordered, resolved, coverage, gate, items, model_report, error,
+            planning.plan,
+            planning.pending_requirements,
+            planning.coverage_blockers,
+            started,
+            reason,
+            ordered,
+            resolved,
+            coverage,
+            gate,
+            items,
+            model_report,
+            error,
         )
 
     if authorization is None:
         return finish("authorization_required")
-    if (type(authorization) is not UnifiedVerificationAuthorization
-            or authorization.request is not request or authorization.approved is not True):
+    if (
+        type(authorization) is not UnifiedVerificationAuthorization
+        or authorization.request is not request
+        or authorization.approved is not True
+    ):
         return finish("authorization_mismatch_or_denied")
     if not _intact(request):
         return finish("prepared_request_changed")
     if not _supported(request):
         return finish("unsupported_or_incomplete_scope")
-    if (request._model is not None and authorization.row_binding_approved is True
-            and not _binding_ok(request)):
+    if (
+        request._model is not None
+        and authorization.row_binding_approved is True
+        and not _binding_ok(request)
+    ):
         return finish("cross_evidence_scope_mismatch")
 
     try:
         p = request._project
         started = True
         original = project.collect_approved_project_evidence(
-            p, authorization=project.ProjectEvidenceAuthorization(
-                p, approved=True, discovery_confirmed=authorization.discovery_confirmed,
+            p,
+            authorization=project.ProjectEvidenceAuthorization(
+                p,
+                approved=True,
+                discovery_confirmed=authorization.discovery_confirmed,
                 scope_approved=authorization.scope_approved,
                 policy_approved=authorization.policy_approved,
                 datasets_approved=authorization.datasets_approved,
             ),
         )
-        checks.update((x.check_id, x) for x in _extract(
-            original, project.ProjectEvidenceReport, planning, PROJECT_IDS,
-        ))
+        checks.update(
+            (x.check_id, x)
+            for x in _extract(
+                original,
+                project.ProjectEvidenceReport,
+                planning,
+                PROJECT_IDS,
+            )
+        )
         prior = checks.get("project.coverage")
         coverage = None if prior is None else prior.outcome
         integrated = _integrated_coverage(request, authorization, original, checks)
@@ -416,16 +531,20 @@ def verify_approved_project(
         if not _intact(request):
             return finish("prepared_request_changed", True)
 
-        if (authorization.tabular_approved is True
-                and authorization.schema_approved is True
-                and authorization.reference_approved is True):
+        if (
+            authorization.tabular_approved is True
+            and authorization.schema_approved is True
+            and authorization.reference_approved is True
+        ):
             try:
                 gate, items = _tabular_run(request, authorization)
                 checks.update((x.result.check_id, x.result) for x in items)
             except Exception:
                 gate = O.ERROR
                 items = ()
-                checks.update((x, CheckResult(x, O.ERROR, "tabular_evidence_error")) for x in DATA_IDS)
+                checks.update(
+                    (x, CheckResult(x, O.ERROR, "tabular_evidence_error")) for x in DATA_IDS
+                )
 
         if not _intact(request):
             return finish("prepared_request_changed", True)
@@ -433,8 +552,11 @@ def verify_approved_project(
         m = request._model
         if m is not None and authorization.row_binding_approved is True:
             collected_model = model.collect_approved_model_evidence(
-                m, authorization=model.ModelEvidenceAuthorization(
-                    m, approved=True, split_approved=authorization.split_approved,
+                m,
+                authorization=model.ModelEvidenceAuthorization(
+                    m,
+                    approved=True,
+                    split_approved=authorization.split_approved,
                     performance_approved=authorization.performance_approved,
                 ),
             )
@@ -451,15 +573,21 @@ def verify_approved_project(
             unchanged = fresh == p._discovery and propose_verification(fresh) == planning
         except Exception:
             checks["project.discovery"] = CheckResult(
-                "project.discovery", O.ERROR, "final_discovery_error",
+                "project.discovery",
+                O.ERROR,
+                "final_discovery_error",
             )
             return finish("final_discovery_error", True)
         if not unchanged:
             checks["project.discovery"] = CheckResult(
-                "project.discovery", O.INCONCLUSIVE, "discovery_changed_during_collection",
+                "project.discovery",
+                O.INCONCLUSIVE,
+                "discovery_changed_during_collection",
             )
             checks["project.coverage"] = CheckResult(
-                "project.coverage", O.INCONCLUSIVE, "integrated_coverage_unresolved",
+                "project.coverage",
+                O.INCONCLUSIVE,
+                "integrated_coverage_unresolved",
             )
             return finish("discovery_changed_during_collection")
         return finish("unified_evidence_collected")

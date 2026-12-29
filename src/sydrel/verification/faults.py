@@ -82,22 +82,16 @@ def inject_missing_values(
 
     _validate_input(data, feature)
 
-    if isinstance(fraction, bool) or not isinstance(
-        fraction, (int, float)
-    ):
+    if isinstance(fraction, bool) or not isinstance(fraction, (int, float)):
         raise TypeError("Fraction must be a real number.")
 
     if not math.isfinite(fraction) or not 0 < fraction <= 1:
         raise ValueError("Fraction must be greater than 0 and at most 1.")
 
-    eligible = np.flatnonzero(
-        data[feature].notna().to_numpy(dtype=bool)
-    )
+    eligible = np.flatnonzero(data[feature].notna().to_numpy(dtype=bool))
 
     if len(eligible) == 0:
-        raise ValueError(
-            "Selected feature has no non-missing values to mutate."
-        )
+        raise ValueError("Selected feature has no non-missing values to mutate.")
 
     count = min(
         len(eligible),
@@ -131,13 +125,9 @@ def remove_feature(
     _validate_input(data, feature)
 
     if len(data.columns) < 2:
-        raise ValueError(
-            "Feature removal must leave at least one candidate column."
-        )
+        raise ValueError("Feature removal must leave at least one candidate column.")
 
-    candidate = data.copy(deep=True).drop(
-        columns=[feature]
-    )
+    candidate = data.copy(deep=True).drop(columns=[feature])
 
     return SyntheticFault(
         kind=FaultKind.MISSING_FEATURE,

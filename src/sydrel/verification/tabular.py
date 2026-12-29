@@ -60,7 +60,6 @@ def _translate_gate(bundle: CheckBundle) -> CheckResult:
         )
 
     if status == "pass":
-
         if gate.passed is True and gate.exit_code == 0:
             return _result(
                 VerificationOutcome.PASS,
@@ -73,7 +72,6 @@ def _translate_gate(bundle: CheckBundle) -> CheckResult:
         )
 
     if status == "fail":
-
         if gate.passed is False and gate.exit_code == 1:
             return _result(
                 VerificationOutcome.FAIL,
@@ -123,9 +121,7 @@ def evaluate_tabular_gate(
         raise TypeError("Expected an explicit ReliabilityPolicy.")
 
     if policy.model_name != reference.model_name:
-        raise ValueError(
-            "Policy model name does not match the reference."
-        )
+        raise ValueError("Policy model name does not match the reference.")
 
     if candidate.empty:
         return TabularGateEvidence(

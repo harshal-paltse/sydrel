@@ -102,11 +102,7 @@ class VerificationReport:
 
         observed = {result.check_id for result in self.results}
 
-        return tuple(
-            check_id
-            for check_id in self.plan.check_ids
-            if check_id not in observed
-        )
+        return tuple(check_id for check_id in self.plan.check_ids if check_id not in observed)
 
     @property
     def outcome(self) -> VerificationOutcome:
@@ -141,10 +137,7 @@ class VerificationReport:
     def to_dict(self) -> dict[str, object]:
         """Return deterministic, JSON-compatible verification evidence."""
 
-        by_id = {
-            result.check_id: result
-            for result in self.results
-        }
+        by_id = {result.check_id: result for result in self.results}
 
         return {
             "schema_version": SCHEMA_VERSION,

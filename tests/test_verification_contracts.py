@@ -169,9 +169,7 @@ class VerificationContractTests(unittest.TestCase):
     def test_failure_with_missing_evidence_is_rejected(self):
         report = VerificationReport(
             self.plan,
-            (
-                self.result("data.quality", VerificationOutcome.FAIL),
-            ),
+            (self.result("data.quality", VerificationOutcome.FAIL),),
         )
 
         self.assertEqual(report.outcome, VerificationOutcome.FAIL)

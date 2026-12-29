@@ -7,21 +7,32 @@ import json
 import re
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
-from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
 from sydrel.verification.planning import PlanningReport
 from sydrel.verification.types import (
-    CheckResult, VerificationOutcome, VerificationPlan, VerificationReport,
+    CheckResult,
+    VerificationOutcome,
+    VerificationPlan,
+    VerificationReport,
 )
 
 SPLIT_ID = "model.split_overlap"
 PERFORMANCE_ID = "model.performance_regression"
 MODEL_PLAN = VerificationPlan((SPLIT_ID, PERFORMANCE_ID))
-REQUIRED_IDS = frozenset({
-    "project.discovery", "project.coverage", "policy.approval",
-    "data.selection", "data.schema", "data.quality", "data.drift",
-    SPLIT_ID, PERFORMANCE_ID,
-})
+REQUIRED_IDS = frozenset(
+    {
+        "project.discovery",
+        "project.coverage",
+        "policy.approval",
+        "data.selection",
+        "data.schema",
+        "data.quality",
+        "data.drift",
+        SPLIT_ID,
+        PERFORMANCE_ID,
+    }
+)
 PASS = VerificationOutcome.PASS
 FAIL = VerificationOutcome.FAIL
 ERROR = VerificationOutcome.ERROR
@@ -147,8 +158,11 @@ class ModelEvidenceReport:
             "project_acceptance_assessed": False,
             "pending_requirements": list(self.pending_requirements),
             "coverage_blockers": list(self.coverage_blockers),
-            "split_counts": None if counts is None else {
-                "training_rows": counts[0], "evaluation_rows": counts[1],
+            "split_counts": None
+            if counts is None
+            else {
+                "training_rows": counts[0],
+                "evaluation_rows": counts[1],
                 "overlap_identities": counts[2],
             },
             "metrics": [metric.to_dict() for metric in self.metrics],
@@ -157,18 +171,23 @@ class ModelEvidenceReport:
 
 
 _INPUT_TYPES = (
-    RowIdentityContract, SplitEvidence, LabeledEvaluation, PredictionEvidence,
-    MetricThreshold, PerformanceEvidence,
+    RowIdentityContract,
+    SplitEvidence,
+    LabeledEvaluation,
+    PredictionEvidence,
+    MetricThreshold,
+    PerformanceEvidence,
 )
 
 
 def _plain(value: object) -> object:
     """Snapshot contract: only frozen input records, tuples, plain scalars."""
     if type(value) in _INPUT_TYPES:
-        return ["record", type(value).__name__, [
-            _plain(getattr(value, name))
-            for name in value.__dataclass_fields__
-        ]]
+        return [
+            "record",
+            type(value).__name__,
+            [_plain(getattr(value, name)) for name in value.__dataclass_fields__],
+        ]
     if type(value) is tuple:
         return ["tuple", [_plain(x) for x in value]]
     if type(value) is float:
@@ -184,16 +203,20 @@ def _plain(value: object) -> object:
 
 def _seal(request: PreparedModelEvidence) -> str:
     value = [
-        request._planning.to_dict(), _plain(request._split),
+        request._planning.to_dict(),
+        _plain(request._split),
         _plain(request._performance),
     ]
-    raw = json.dumps(value, sort_keys=True, ensure_ascii=True,
-                     separators=(",", ":"), allow_nan=False)
+    raw = json.dumps(
+        value, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False
+    )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def prepare_model_evidence(
-    planning: PlanningReport, *, split: SplitEvidence | None = None,
+    planning: PlanningReport,
+    *,
+    split: SplitEvidence | None = None,
     performance: PerformanceEvidence | None = None,
 ) -> PreparedModelEvidence:
     """Prepare only; no metric calculation or model execution."""
@@ -208,26 +231,33 @@ def prepare_model_evidence(
     _plain(split)
     _plain(performance)
     request = PreparedModelEvidence(
-        deepcopy(planning), deepcopy(split), deepcopy(performance), "",
+        deepcopy(planning),
+        deepcopy(split),
+        deepcopy(performance),
+        "",
     )
     return replace(request, _seal=_seal(request))
 
 
 def _label(value: object) -> bool:
-    return type(value) is str and bool(
-        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", value)
-    )
+    return type(value) is str and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", value))
 
 
 def _ids_valid(contract: object, ids: object) -> bool:
-    if (type(contract) is not RowIdentityContract or not _label(contract.definition)
-            or contract.kind not in ("string", "integer")
-            or type(ids) is not tuple or not ids):
+    if (
+        type(contract) is not RowIdentityContract
+        or not _label(contract.definition)
+        or contract.kind not in ("string", "integer")
+        or type(ids) is not tuple
+        or not ids
+    ):
         return False
     if contract.kind == "integer":
         return all(type(x) is int and -(2**63) <= x < 2**63 for x in ids)
     return all(
-        type(x) is str and 0 < len(x) <= 512 and x == x.strip()
+        type(x) is str
+        and 0 < len(x) <= 512
+        and x == x.strip()
         and all(ord(c) >= 32 and ord(c) != 127 for c in x)
         for x in ids
     )
@@ -238,8 +268,10 @@ def _check_split(
 ) -> tuple[CheckResult, tuple[int, int, int] | None]:
     if split is None:
         return CheckResult(SPLIT_ID, INCONCLUSIVE, "split_evidence_missing"), None
-    if not (_ids_valid(split.identity, split.training_ids)
-            and _ids_valid(split.identity, split.evaluation_ids)):
+    if not (
+        _ids_valid(split.identity, split.training_ids)
+        and _ids_valid(split.identity, split.evaluation_ids)
+    ):
         return CheckResult(SPLIT_ID, INCONCLUSIVE, "invalid_or_empty_identity"), None
     train, evaluation = set(split.training_ids), set(split.evaluation_ids)
     overlap = len(train & evaluation)
@@ -281,8 +313,9 @@ def _score(metric: str, labels: tuple, predictions: tuple) -> Decimal:
     raise ValueError("Unsupported metric.")
 
 
-def _measure(limit: MetricThreshold, task: str, labels: tuple,
-             baseline: tuple, candidate: tuple) -> MetricMeasurement:
+def _measure(
+    limit: MetricThreshold, task: str, labels: tuple, baseline: tuple, candidate: tuple
+) -> MetricMeasurement:
     expected_task, direction = METRICS[limit.metric]
     if expected_task != task:
         raise ValueError("Incompatible metric.")
@@ -295,39 +328,60 @@ def _measure(limit: MetricThreshold, task: str, labels: tuple,
         bound_ok = bound is None or (new >= bound if direction == "higher" else new <= bound)
         passed = loss <= allowed and bound_ok
         return MetricMeasurement(
-            limit.metric, direction, str(base), str(new), str(loss), str(allowed),
-            None if bound is None else str(bound), PASS if passed else FAIL,
+            limit.metric,
+            direction,
+            str(base),
+            str(new),
+            str(loss),
+            str(allowed),
+            None if bound is None else str(bound),
+            PASS if passed else FAIL,
         )
 
 
-def _performance_issue(evidence: PerformanceEvidence,
-                       split: SplitEvidence | None) -> str | None:
+def _performance_issue(evidence: PerformanceEvidence, split: SplitEvidence | None) -> str | None:
     ev, base, new = evidence.evaluation, evidence.baseline, evidence.candidate
-    if (type(ev) is not LabeledEvaluation or type(base) is not PredictionEvidence
-            or type(new) is not PredictionEvidence):
+    if (
+        type(ev) is not LabeledEvaluation
+        or type(base) is not PredictionEvidence
+        or type(new) is not PredictionEvidence
+    ):
         return "evaluation_evidence_incomplete"
-    if not (_label(ev.protocol_id) and _label(base.model_id) and _label(new.model_id)
-            and base.model_id != new.model_id
-            and base.protocol_id == new.protocol_id == ev.protocol_id):
+    if not (
+        _label(ev.protocol_id)
+        and _label(base.model_id)
+        and _label(new.model_id)
+        and base.model_id != new.model_id
+        and base.protocol_id == new.protocol_id == ev.protocol_id
+    ):
         return "evaluation_protocol_or_model_mismatch"
-    if (not _ids_valid(ev.identity, ev.row_ids)
-            or len(set(ev.row_ids)) != len(ev.row_ids)
-            or not _ids_valid(ev.identity, base.row_ids)
-            or not _ids_valid(ev.identity, new.row_ids)
-            or base.row_ids != ev.row_ids or new.row_ids != ev.row_ids):
+    if (
+        not _ids_valid(ev.identity, ev.row_ids)
+        or len(set(ev.row_ids)) != len(ev.row_ids)
+        or not _ids_valid(ev.identity, base.row_ids)
+        or not _ids_valid(ev.identity, new.row_ids)
+        or base.row_ids != ev.row_ids
+        or new.row_ids != ev.row_ids
+    ):
         return "evaluation_rows_mismatch"
-    if split is not None and (split.identity != ev.identity
-                              or split.evaluation_ids != ev.row_ids):
+    if split is not None and (split.identity != ev.identity or split.evaluation_ids != ev.row_ids):
         return "split_evaluation_mismatch"
-    if not all(_values_valid(ev.task, values, len(ev.row_ids)) for values in (
-        ev.labels, base.predictions, new.predictions,
-    )):
+    if not all(
+        _values_valid(ev.task, values, len(ev.row_ids))
+        for values in (
+            ev.labels,
+            base.predictions,
+            new.predictions,
+        )
+    ):
         return "invalid_labels_or_predictions"
     if ev.task == "binary_classification" and set(ev.labels) != {0, 1}:
         return "binary_label_coverage_incomplete"
     limits = evidence.thresholds
-    if type(limits) is not tuple or not limits or any(
-        type(x) is not MetricThreshold or type(x.metric) is not str for x in limits
+    if (
+        type(limits) is not tuple
+        or not limits
+        or any(type(x) is not MetricThreshold or type(x.metric) is not str for x in limits)
     ):
         return "metric_contract_incomplete"
     if len({x.metric for x in limits}) != len(limits):
@@ -335,8 +389,13 @@ def _performance_issue(evidence: PerformanceEvidence,
     for limit in limits:
         if limit.metric not in METRICS or METRICS[limit.metric][0] != ev.task:
             return "unsupported_or_incompatible_metric"
-        values = (limit.max_degradation,) if limit.absolute_bound is None else (
-            limit.max_degradation, limit.absolute_bound,
+        values = (
+            (limit.max_degradation,)
+            if limit.absolute_bound is None
+            else (
+                limit.max_degradation,
+                limit.absolute_bound,
+            )
         )
         if not all(_numeric(x) and x >= 0 for x in values):
             return "invalid_metric_threshold"
@@ -346,7 +405,8 @@ def _performance_issue(evidence: PerformanceEvidence,
 
 
 def _check_performance(
-    evidence: PerformanceEvidence | None, split: SplitEvidence | None,
+    evidence: PerformanceEvidence | None,
+    split: SplitEvidence | None,
 ) -> tuple[CheckResult, tuple[MetricMeasurement, ...]]:
     if evidence is None:
         return CheckResult(PERFORMANCE_ID, INCONCLUSIVE, "performance_evidence_missing"), ()
@@ -355,37 +415,54 @@ def _check_performance(
         return CheckResult(PERFORMANCE_ID, INCONCLUSIVE, issue), ()
     ev = evidence.evaluation
     measurements = tuple(
-        _measure(limit, ev.task, ev.labels,
-                 evidence.baseline.predictions, evidence.candidate.predictions)
+        _measure(
+            limit, ev.task, ev.labels, evidence.baseline.predictions, evidence.candidate.predictions
+        )
         for limit in sorted(evidence.thresholds, key=lambda x: x.metric)
     )
     failed = any(x.outcome is FAIL for x in measurements)
     return CheckResult(
-        PERFORMANCE_ID, FAIL if failed else PASS,
+        PERFORMANCE_ID,
+        FAIL if failed else PASS,
         "performance_threshold_exceeded" if failed else "performance_within_limits",
     ), measurements
 
 
-def _report(request: PreparedModelEvidence, started: bool, reason: str,
-            checks: tuple[CheckResult, ...] = (),
-            counts: tuple[int, int, int] | None = None,
-            metrics: tuple[MetricMeasurement, ...] = ()) -> ModelEvidenceReport:
+def _report(
+    request: PreparedModelEvidence,
+    started: bool,
+    reason: str,
+    checks: tuple[CheckResult, ...] = (),
+    counts: tuple[int, int, int] | None = None,
+    metrics: tuple[MetricMeasurement, ...] = (),
+) -> ModelEvidenceReport:
     plan = request._planning
-    return ModelEvidenceReport(plan.plan, plan.pending_requirements,
-                               plan.coverage_blockers, started, reason,
-                               checks, counts, metrics)
+    return ModelEvidenceReport(
+        plan.plan,
+        plan.pending_requirements,
+        plan.coverage_blockers,
+        started,
+        reason,
+        checks,
+        counts,
+        metrics,
+    )
 
 
 def collect_approved_model_evidence(
-    request: PreparedModelEvidence, *,
+    request: PreparedModelEvidence,
+    *,
     authorization: ModelEvidenceAuthorization | None = None,
 ) -> ModelEvidenceReport:
     if type(request) is not PreparedModelEvidence:
         raise TypeError("Expected a PreparedModelEvidence.")
     if authorization is None:
         return _report(request, False, "authorization_required")
-    if (type(authorization) is not ModelEvidenceAuthorization
-            or authorization.request is not request or authorization.approved is not True):
+    if (
+        type(authorization) is not ModelEvidenceAuthorization
+        or authorization.request is not request
+        or authorization.approved is not True
+    ):
         return _report(request, False, "authorization_mismatch_or_denied")
     try:
         intact = _seal(request) == request._seal
@@ -394,8 +471,11 @@ def collect_approved_model_evidence(
     if not intact:
         return _report(request, False, "prepared_request_changed")
     planning = request._planning
-    if (planning.coverage_blockers or "scikit-learn" not in planning.frameworks
-            or not set(planning.frameworks) <= {"pandas", "numpy", "scikit-learn"}):
+    if (
+        planning.coverage_blockers
+        or "scikit-learn" not in planning.frameworks
+        or not set(planning.frameworks) <= {"pandas", "numpy", "scikit-learn"}
+    ):
         return _report(request, False, "planning_coverage_blocked")
 
     counts = None
@@ -415,7 +495,15 @@ def collect_approved_model_evidence(
             performance_result = CheckResult(PERFORMANCE_ID, ERROR, "performance_evidence_error")
     else:
         performance_result = CheckResult(
-            PERFORMANCE_ID, INCONCLUSIVE, "performance_approval_required",
+            PERFORMANCE_ID,
+            INCONCLUSIVE,
+            "performance_approval_required",
         )
-    return _report(request, True, "model_evidence_collected",
-                   (split_result, performance_result), counts, metrics)
+    return _report(
+        request,
+        True,
+        "model_evidence_collected",
+        (split_result, performance_result),
+        counts,
+        metrics,
+    )

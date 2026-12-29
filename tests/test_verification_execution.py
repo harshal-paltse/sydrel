@@ -35,9 +35,7 @@ class ScenarioExecutionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         data = cls.data(200)
-        cls.reference = Monitor(
-            data, model_name="scenario-test", model_version="v1"
-        ).reference
+        cls.reference = Monitor(data, model_name="scenario-test", model_version="v1").reference
         cls.policy = ReliabilityPolicy(model_name="scenario-test")
         source = cls.data(120)
         cls.labels = [i % 2 for i in range(len(source))]
@@ -92,9 +90,7 @@ class ScenarioExecutionTests(unittest.TestCase):
         )
 
     def assert_outcomes(self, report, expected):
-        self.assertEqual(
-            tuple(item.result.outcome for item in report.scenarios), expected
-        )
+        self.assertEqual(tuple(item.result.outcome for item in report.scenarios), expected)
         self.assertEqual(
             tuple(item.result.check_id for item in report.scenarios),
             SCENARIO_PLAN.check_ids,
@@ -117,8 +113,7 @@ class ScenarioExecutionTests(unittest.TestCase):
         self.assertEqual(nulls.affected_rows, 120)
         self.assertEqual(nulls.matched_issue_type, "high_null_rate")
         self.assertTrue(
-            set(nulls.matched_rule_ids)
-            & {"quality.max_failure_fail", "quality.no_critical_issues"}
+            set(nulls.matched_rule_ids) & {"quality.max_failure_fail", "quality.no_critical_issues"}
         )
         self.assertEqual(schema.fault_kind, FaultKind.MISSING_FEATURE)
         self.assertEqual(schema.feature, "income")
@@ -131,9 +126,7 @@ class ScenarioExecutionTests(unittest.TestCase):
         original = source.copy(deep=True)
         labels = self.labels.copy()
         confidences = self.confidences.copy()
-        self.run_scenarios(
-            source, y_pred=labels, y_true=labels, confidences=confidences
-        )
+        self.run_scenarios(source, y_pred=labels, y_true=labels, confidences=confidences)
         pd.testing.assert_frame_equal(source, original)
         self.assertEqual(labels, self.labels)
         self.assertEqual(confidences, self.confidences)
@@ -158,9 +151,7 @@ class ScenarioExecutionTests(unittest.TestCase):
         pd.testing.assert_frame_equal(source, self.data(120))
 
     def test_healthy_rejection_fails_the_suite(self):
-        with patch(
-            ADAPTER, side_effect=(self.null_fault, self.null_fault, self.schema_fault)
-        ):
+        with patch(ADAPTER, side_effect=(self.null_fault, self.null_fault, self.schema_fault)):
             report = self.run_scenarios()
         self.assert_outcomes(report, (FAIL, PASS, PASS))
         self.assertEqual(report.outcome, FAIL)
@@ -187,9 +178,7 @@ class ScenarioExecutionTests(unittest.TestCase):
                 }
             )
             return bundle.model_copy(
-                update={"report": bundle.report.model_copy(
-                    update={"quality": wrong_quality}
-                )}
+                update={"report": bundle.report.model_copy(update={"quality": wrong_quality})}
             )
 
         wrong_null = change_feature(self.null_fault, "high_null_rate")
@@ -207,9 +196,7 @@ class ScenarioExecutionTests(unittest.TestCase):
         self.assert_outcomes(report, (PASS, INCONCLUSIVE, INCONCLUSIVE))
         self.assertFalse(report.passed)
 
-        with patch(
-            ADAPTER, side_effect=(self.healthy, self.schema_fault, self.null_fault)
-        ):
+        with patch(ADAPTER, side_effect=(self.healthy, self.schema_fault, self.null_fault)):
             report = self.run_scenarios()
         self.assert_outcomes(report, (PASS, INCONCLUSIVE, INCONCLUSIVE))
 
@@ -218,19 +205,24 @@ class ScenarioExecutionTests(unittest.TestCase):
             bundle = evidence.bundle
             # Retain the failed aggregate gate, but remove all failed
             # quality rules; unrelated gate failure is not enough.
-            unrelated = bundle.gate.evaluations[0].model_copy(update={
-                "rule_id": "drift.max_psi_fail",
-                "metric": "drift.max_psi",
-                "passed": False,
-                "action": "fail",
-            })
-            gate = bundle.gate.model_copy(update={
-                "evaluations": [
-                    item
-                    for item in bundle.gate.evaluations
-                    if item.passed or not item.metric.startswith("quality.")
-                ] + [unrelated]
-            })
+            unrelated = bundle.gate.evaluations[0].model_copy(
+                update={
+                    "rule_id": "drift.max_psi_fail",
+                    "metric": "drift.max_psi",
+                    "passed": False,
+                    "action": "fail",
+                }
+            )
+            gate = bundle.gate.model_copy(
+                update={
+                    "evaluations": [
+                        item
+                        for item in bundle.gate.evaluations
+                        if item.passed or not item.metric.startswith("quality.")
+                    ]
+                    + [unrelated]
+                }
+            )
             return bundle.model_copy(update={"gate": gate})
 
         null_bundle = remove_quality_rules(self.null_fault)
@@ -263,9 +255,7 @@ class ScenarioExecutionTests(unittest.TestCase):
         missing = TabularGateEvidence(CheckResult(TABULAR_GATE_CHECK_ID, PASS))
         with patch(ADAPTER, return_value=missing):
             report = self.run_scenarios()
-        self.assert_outcomes(
-            report, (INCONCLUSIVE, INCONCLUSIVE, INCONCLUSIVE)
-        )
+        self.assert_outcomes(report, (INCONCLUSIVE, INCONCLUSIVE, INCONCLUSIVE))
         self.assertFalse(report.passed)
 
     def test_inconsistent_gate_evidence_is_error(self):
@@ -293,9 +283,9 @@ class ScenarioExecutionTests(unittest.TestCase):
 
     def test_warn_is_not_a_fault_rejection(self):
         original = self.healthy.bundle
-        bundle = original.model_copy(update={
-            "gate": original.gate.model_copy(update={"status": "warn"})
-        })
+        bundle = original.model_copy(
+            update={"gate": original.gate.model_copy(update={"status": "warn"})}
+        )
         warn = TabularGateEvidence(CheckResult(TABULAR_GATE_CHECK_ID, WARN), bundle)
         with patch(ADAPTER, return_value=warn):
             report = self.run_scenarios()
@@ -303,12 +293,8 @@ class ScenarioExecutionTests(unittest.TestCase):
         self.assertFalse(report.passed)
 
     def test_empty_candidate_cannot_pass(self):
-        report = self.run_scenarios(
-            self.data(0), y_pred=None, y_true=None, confidences=None
-        )
-        self.assert_outcomes(
-            report, (INCONCLUSIVE, INCONCLUSIVE, INCONCLUSIVE)
-        )
+        report = self.run_scenarios(self.data(0), y_pred=None, y_true=None, confidences=None)
+        self.assert_outcomes(report, (INCONCLUSIVE, INCONCLUSIVE, INCONCLUSIVE))
         self.assertFalse(report.passed)
 
     def test_explicit_valid_inputs_required(self):
@@ -318,13 +304,10 @@ class ScenarioExecutionTests(unittest.TestCase):
             self.run_scenarios("dataset.csv")
         with self.assertRaises(TypeError):
             execute_tabular_scenarios(
-                self.data(120), self.data(120),
-                policy=self.policy, feature="income"
+                self.data(120), self.data(120), policy=self.policy, feature="income"
             )
         with self.assertRaises(ValueError):
-            self.run_scenarios(
-                policy=ReliabilityPolicy(model_name="other-model")
-            )
+            self.run_scenarios(policy=ReliabilityPolicy(model_name="other-model"))
         with self.assertRaises(ValueError):
             self.run_scenarios(feature="unknown")
         with self.assertRaises(ValueError):

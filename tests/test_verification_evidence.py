@@ -37,14 +37,15 @@ INCONCLUSIVE = VerificationOutcome.INCONCLUSIVE
 
 
 class TabularEvidenceTests(unittest.TestCase):
-
     @staticmethod
     def data(rows):
 
-        return pd.DataFrame({
-            "income": [50000 + (i % 10) * 1000 for i in range(rows)],
-            "age": [25 + (i % 20) for i in range(rows)],
-        })
+        return pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(rows)],
+                "age": [25 + (i % 20) for i in range(rows)],
+            }
+        )
 
     @staticmethod
     def plan(frameworks=("pandas", "scikit-learn")):
@@ -73,22 +74,15 @@ class TabularEvidenceTests(unittest.TestCase):
             model_version="v1",
         ).reference
 
-        cls.policy = ReliabilityPolicy(
-            model_name="evidence-test"
-        )
+        cls.policy = ReliabilityPolicy(model_name="evidence-test")
 
         cls.healthy = cls.gate(
             cls.data(120),
             cls.policy,
         )
 
-        if (
-            cls.healthy.bundle is None
-            or cls.healthy.result.outcome is not PASS
-        ):
-            raise AssertionError(
-                "Expected healthy integration fixture to pass."
-            )
+        if cls.healthy.bundle is None or cls.healthy.result.outcome is not PASS:
+            raise AssertionError("Expected healthy integration fixture to pass.")
 
     @classmethod
     def gate(cls, data, policy):
@@ -112,11 +106,7 @@ class TabularEvidenceTests(unittest.TestCase):
         **kwargs,
     ):
 
-        data = (
-            self.data(120)
-            if candidate is None
-            else candidate
-        )
+        data = self.data(120) if candidate is None else candidate
 
         labels = [i % 2 for i in range(len(data))]
 
@@ -163,9 +153,7 @@ class TabularEvidenceTests(unittest.TestCase):
 
         self.assertFalse(report.verification_report.accepted)
 
-        self.assertFalse(
-            report.to_dict()["project_acceptance_assessed"]
-        )
+        self.assertFalse(report.to_dict()["project_acceptance_assessed"])
 
     def blocked(self, report, reason):
 
@@ -180,9 +168,7 @@ class TabularEvidenceTests(unittest.TestCase):
         original = self.healthy if evidence is None else evidence
         bundle = original.bundle
 
-        gate = bundle.gate.model_copy(
-            update={"evaluations": evaluations}
-        )
+        gate = bundle.gate.model_copy(update={"evaluations": evaluations})
 
         return TabularGateEvidence(
             original.result,
@@ -192,7 +178,6 @@ class TabularEvidenceTests(unittest.TestCase):
     def test_prepare_and_wrong_authorizations_never_invoke_engine(self):
 
         with patch(RUNNER) as runner:
-
             request = self.prepare()
 
             self.blocked(
@@ -201,7 +186,6 @@ class TabularEvidenceTests(unittest.TestCase):
             )
 
             for denied in (False, 1):
-
                 self.blocked(
                     collect_approved_tabular_evidence(
                         request,
@@ -236,17 +220,11 @@ class TabularEvidenceTests(unittest.TestCase):
         )
 
         with patch(RUNNER) as runner:
-
             for other in (
                 self.prepare(),
-                self.prepare(
-                    candidate=self.data(120).assign(age=100)
-                ),
-                self.prepare(
-                    planning=self.plan(("pandas",))
-                ),
+                self.prepare(candidate=self.data(120).assign(age=100)),
+                self.prepare(planning=self.plan(("pandas",))),
             ):
-
                 self.blocked(
                     collect_approved_tabular_evidence(
                         other,
@@ -277,26 +255,17 @@ class TabularEvidenceTests(unittest.TestCase):
 
         incomplete = replace(
             plan,
-            checks=tuple(
-                item
-                for item in plan.checks
-                if item.check_id != DRIFT_CHECK
-            ),
+            checks=tuple(item for item in plan.checks if item.check_id != DRIFT_CHECK),
         )
 
         with patch(RUNNER) as runner:
-
             self.blocked(
-                self.run_approved(
-                    self.prepare(planning=blocked)
-                ),
+                self.run_approved(self.prepare(planning=blocked)),
                 "planning_coverage_blocked",
             )
 
             self.blocked(
-                self.run_approved(
-                    self.prepare(planning=incomplete)
-                ),
+                self.run_approved(self.prepare(planning=incomplete)),
                 "unsupported_or_incomplete_plan",
             )
 
@@ -332,7 +301,8 @@ class TabularEvidenceTests(unittest.TestCase):
             tuple(
                 check_id
                 for check_id in planning.plan.check_ids
-                if check_id not in (
+                if check_id
+                not in (
                     SCHEMA_CHECK,
                     QUALITY_CHECK,
                     DRIFT_CHECK,
@@ -346,10 +316,7 @@ class TabularEvidenceTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            tuple(
-                len(item.verified_rule_ids)
-                for item in report.checks
-            ),
+            tuple(len(item.verified_rule_ids) for item in report.checks),
             (1, 3, 4),
         )
 
@@ -357,13 +324,7 @@ class TabularEvidenceTests(unittest.TestCase):
 
     def test_real_missing_feature_fails_schema_and_quality_not_drift_pass(self):
 
-        report = self.run_approved(
-            self.prepare(
-                candidate=self.data(120).drop(
-                    columns=["income"]
-                )
-            )
-        )
+        report = self.run_approved(self.prepare(candidate=self.data(120).drop(columns=["income"])))
 
         self.outcomes(
             report,
@@ -373,11 +334,7 @@ class TabularEvidenceTests(unittest.TestCase):
     def test_real_null_feature_fails_quality_without_failing_schema(self):
 
         report = self.run_approved(
-            self.prepare(
-                candidate=self.data(120).assign(
-                    income=float("nan")
-                )
-            )
+            self.prepare(candidate=self.data(120).assign(income=float("nan")))
         )
 
         self.outcomes(
@@ -390,9 +347,7 @@ class TabularEvidenceTests(unittest.TestCase):
         data = self.data(120)
         data["income"] += 100000
 
-        report = self.run_approved(
-            self.prepare(candidate=data)
-        )
+        report = self.run_approved(self.prepare(candidate=data))
 
         self.assertEqual(
             report.checks[2].result.outcome,
@@ -408,9 +363,7 @@ class TabularEvidenceTests(unittest.TestCase):
 
     def test_real_insufficient_samples_do_not_pass_drift(self):
 
-        report = self.run_approved(
-            self.prepare(candidate=self.data(10))
-        )
+        report = self.run_approved(self.prepare(candidate=self.data(10)))
 
         self.assertEqual(
             report.checks[2].result.outcome,
@@ -463,9 +416,7 @@ class TabularEvidenceTests(unittest.TestCase):
             }
         )
 
-        report = self.run_approved(
-            self.prepare(policy=policy)
-        )
+        report = self.run_approved(self.prepare(policy=policy))
 
         self.outcomes(
             report,
@@ -503,9 +454,7 @@ class TabularEvidenceTests(unittest.TestCase):
             FAIL,
         )
 
-        report = self.run_approved(
-            self.prepare(policy=policy)
-        )
+        report = self.run_approved(self.prepare(policy=policy))
 
         self.outcomes(
             report,
@@ -516,11 +465,7 @@ class TabularEvidenceTests(unittest.TestCase):
 
         evaluations = self.healthy.bundle.gate.evaluations
 
-        without_schema = [
-            item
-            for item in evaluations
-            if item.rule_id != "quality.schema_valid"
-        ]
+        without_schema = [item for item in evaluations if item.rule_id != "quality.schema_valid"]
 
         with patch(
             RUNNER,
@@ -552,11 +497,7 @@ class TabularEvidenceTests(unittest.TestCase):
 
         evaluations = self.healthy.bundle.gate.evaluations
 
-        rule = next(
-            item
-            for item in evaluations
-            if item.rule_id == "quality.max_failure_fail"
-        )
+        rule = next(item for item in evaluations if item.rule_id == "quality.max_failure_fail")
 
         cases = [evaluations + [rule]]
 
@@ -567,16 +508,14 @@ class TabularEvidenceTests(unittest.TestCase):
             {"operator": "gte"},
             {"action": "warn"},
         ):
-
-            cases.append([
-                item.model_copy(update=update)
-                if item.rule_id == rule.rule_id
-                else item
-                for item in evaluations
-            ])
+            cases.append(
+                [
+                    item.model_copy(update=update) if item.rule_id == rule.rule_id else item
+                    for item in evaluations
+                ]
+            )
 
         for case in cases:
-
             with patch(
                 RUNNER,
                 return_value=self.changed_gate(case),
@@ -603,7 +542,6 @@ class TabularEvidenceTests(unittest.TestCase):
             RUNNER,
             return_value=self.changed_gate(evaluations),
         ):
-
             self.outcomes(
                 self.run_approved(self.prepare()),
                 (ERROR, ERROR, ERROR),
@@ -626,7 +564,6 @@ class TabularEvidenceTests(unittest.TestCase):
                 changed,
             ),
         ):
-
             self.outcomes(
                 self.run_approved(self.prepare()),
                 (ERROR, ERROR, ERROR),
@@ -648,9 +585,7 @@ class TabularEvidenceTests(unittest.TestCase):
             }
         )
 
-        report = self.run_approved(
-            self.prepare(policy=policy)
-        )
+        report = self.run_approved(self.prepare(policy=policy))
 
         self.outcomes(
             report,
@@ -675,11 +610,7 @@ class TabularEvidenceTests(unittest.TestCase):
         changed = bundle.model_copy(
             update={
                 "report": bundle.report.model_copy(
-                    update={
-                        "drift": drift.model_copy(
-                            update={"features": features}
-                        )
-                    }
+                    update={"drift": drift.model_copy(update={"features": features})}
                 )
             }
         )
@@ -704,9 +635,7 @@ class TabularEvidenceTests(unittest.TestCase):
 
         cases = (
             (
-                TabularGateEvidence(
-                    CheckResult(TABULAR_GATE_CHECK_ID, PASS)
-                ),
+                TabularGateEvidence(CheckResult(TABULAR_GATE_CHECK_ID, PASS)),
                 INCONCLUSIVE,
             ),
             (
@@ -723,7 +652,6 @@ class TabularEvidenceTests(unittest.TestCase):
         )
 
         for evidence, expected in cases:
-
             with patch(RUNNER, return_value=evidence):
                 result = self.run_approved(request)
 
@@ -770,7 +698,6 @@ class TabularEvidenceTests(unittest.TestCase):
             RUNNER,
             return_value=self.healthy,
         ) as runner:
-
             first = self.run_approved(request).to_dict()
 
             pd.testing.assert_frame_equal(
@@ -817,7 +744,6 @@ class TabularEvidenceTests(unittest.TestCase):
     def test_invalid_inputs_reject_before_engine(self):
 
         with patch(RUNNER) as runner:
-
             with self.assertRaises(TypeError):
                 prepare_tabular_evidence_collection(
                     self.plan(),
@@ -838,21 +764,13 @@ class TabularEvidenceTests(unittest.TestCase):
                 self.prepare(candidate=self.data(0))
 
             with self.assertRaises(ValueError):
-                self.prepare(
-                    policy=ReliabilityPolicy(
-                        model_name="wrong"
-                    )
-                )
+                self.prepare(policy=ReliabilityPolicy(model_name="wrong"))
 
             with self.assertRaises(ValueError):
                 self.prepare(y_pred=[0])
 
             with self.assertRaises(ValueError):
-                self.prepare(
-                    candidate=self.data(120).assign(
-                        extra=[[1]] * 120
-                    )
-                )
+                self.prepare(candidate=self.data(120).assign(extra=[[1]] * 120))
 
             runner.assert_not_called()
 

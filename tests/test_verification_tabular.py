@@ -19,16 +19,12 @@ from sydrel.verification.types import VerificationOutcome
 class TabularVerificationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        data = pd.DataFrame({
-            "income": [
-                50000 + (i % 10) * 1000
-                for i in range(200)
-            ],
-            "age": [
-                25 + (i % 20)
-                for i in range(200)
-            ],
-        })
+        data = pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(200)],
+                "age": [25 + (i % 20) for i in range(200)],
+            }
+        )
 
         cls.reference = Monitor(
             data,
@@ -41,16 +37,12 @@ class TabularVerificationTests(unittest.TestCase):
         )
 
     def healthy_data(self):
-        return pd.DataFrame({
-            "income": [
-                50000 + (i % 10) * 1000
-                for i in range(120)
-            ],
-            "age": [
-                25 + (i % 20)
-                for i in range(120)
-            ],
-        })
+        return pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(120)],
+                "age": [25 + (i % 20) for i in range(120)],
+            }
+        )
 
     def test_healthy_candidate_passes(self):
         data = self.healthy_data()
@@ -74,10 +66,12 @@ class TabularVerificationTests(unittest.TestCase):
         self.assertEqual(evidence.bundle.gate.exit_code, 0)
 
     def test_degraded_candidate_fails(self):
-        data = pd.DataFrame({
-            "income": [float("nan")] * 120,
-            "age": [1000 + i for i in range(120)],
-        })
+        data = pd.DataFrame(
+            {
+                "income": [float("nan")] * 120,
+                "age": [1000 + i for i in range(120)],
+            }
+        )
 
         evidence = evaluate_tabular_gate(
             self.reference,
@@ -96,9 +90,7 @@ class TabularVerificationTests(unittest.TestCase):
         self.assertFalse(evidence.bundle.gate.passed)
         self.assertEqual(evidence.bundle.gate.exit_code, 1)
 
-        self.assertTrue(
-            evidence.bundle.diagnosis.is_incident
-        )
+        self.assertTrue(evidence.bundle.diagnosis.is_incident)
 
     def test_candidate_source_data_is_not_modified(self):
         data = self.healthy_data()
@@ -240,9 +232,7 @@ class TabularVerificationTests(unittest.TestCase):
             policy=self.policy,
         )
 
-        document = json.loads(
-            json.dumps(evidence.to_dict())
-        )
+        document = json.loads(json.dumps(evidence.to_dict()))
 
         self.assertEqual(
             document["check_id"],
@@ -250,9 +240,7 @@ class TabularVerificationTests(unittest.TestCase):
         )
 
         self.assertNotIn("accepted", document)
-        self.assertFalse(
-            document["engine_evidence_available"]
-        )
+        self.assertFalse(document["engine_evidence_available"])
 
 
 if __name__ == "__main__":

@@ -37,9 +37,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_pandas_data_checks_are_proposed(self):
-        report = propose_verification(
-            self.discovery(("pandas",), ("data/train.csv",))
-        )
+        report = propose_verification(self.discovery(("pandas",), ("data/train.csv",)))
 
         self.assertIn("data.schema", report.plan.check_ids)
         self.assertIn("data.quality", report.plan.check_ids)
@@ -50,9 +48,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_sklearn_model_checks_are_proposed(self):
-        report = propose_verification(
-            self.discovery(("scikit-learn",))
-        )
+        report = propose_verification(self.discovery(("scikit-learn",)))
 
         self.assertIn(
             "model.split_overlap",
@@ -65,9 +61,7 @@ class VerificationPlanningTests(unittest.TestCase):
         self.assertIn("data.quality", report.plan.check_ids)
 
     def test_combined_frameworks_do_not_duplicate_checks(self):
-        report = propose_verification(
-            self.discovery(("pandas", "scikit-learn"))
-        )
+        report = propose_verification(self.discovery(("pandas", "scikit-learn")))
 
         self.assertEqual(
             len(report.plan.check_ids),
@@ -76,9 +70,7 @@ class VerificationPlanningTests(unittest.TestCase):
         self.assertEqual(len(report.plan.check_ids), 9)
 
     def test_dynamic_dataset_remains_pending(self):
-        report = propose_verification(
-            self.discovery(("pandas",))
-        )
+        report = propose_verification(self.discovery(("pandas",)))
 
         self.assertIn(
             "provide_missing_dataset_reference",
@@ -86,9 +78,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_dataset_candidates_are_not_auto_approved(self):
-        report = propose_verification(
-            self.discovery(("pandas",), ("data/train.csv",))
-        )
+        report = propose_verification(self.discovery(("pandas",), ("data/train.csv",)))
 
         self.assertEqual(
             report.dataset_candidates,
@@ -103,9 +93,7 @@ class VerificationPlanningTests(unittest.TestCase):
         report = propose_verification(
             self.discovery(
                 ("pandas",),
-                issues=(
-                    DiscoveryIssue("broken.py", "source_parse_error"),
-                ),
+                issues=(DiscoveryIssue("broken.py", "source_parse_error"),),
             )
         )
 
@@ -115,9 +103,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_unsupported_framework_is_not_silently_ignored(self):
-        report = propose_verification(
-            self.discovery(("pandas", "pytorch"))
-        )
+        report = propose_verification(self.discovery(("pandas", "pytorch")))
 
         self.assertIn(
             "unsupported_framework:pytorch",
@@ -125,9 +111,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_numpy_alone_is_not_supported_ml_coverage(self):
-        report = propose_verification(
-            self.discovery(("numpy",))
-        )
+        report = propose_verification(self.discovery(("numpy",)))
 
         self.assertIn(
             "no_supported_planning_framework_detected",
@@ -135,9 +119,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_excluded_links_require_review(self):
-        report = propose_verification(
-            self.discovery(("pandas",), skipped_links=1)
-        )
+        report = propose_verification(self.discovery(("pandas",), skipped_links=1))
 
         self.assertIn(
             "excluded_link_coverage_requires_review",
@@ -145,9 +127,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_policy_approval_is_mandatory(self):
-        report = propose_verification(
-            self.discovery(("scikit-learn",))
-        )
+        report = propose_verification(self.discovery(("scikit-learn",)))
 
         self.assertIn("policy.approval", report.plan.check_ids)
         self.assertIn(
@@ -156,9 +136,7 @@ class VerificationPlanningTests(unittest.TestCase):
         )
 
     def test_proposal_does_not_authorize_execution(self):
-        report = propose_verification(
-            self.discovery(("pandas",))
-        )
+        report = propose_verification(self.discovery(("pandas",)))
 
         evidence = report.to_dict()
 
@@ -167,9 +145,7 @@ class VerificationPlanningTests(unittest.TestCase):
         self.assertNotIn("accepted", evidence)
 
     def test_plan_without_results_is_inconclusive(self):
-        proposal = propose_verification(
-            self.discovery(("pandas",))
-        )
+        proposal = propose_verification(self.discovery(("pandas",)))
 
         result = VerificationReport(proposal.plan, ())
 

@@ -1,18 +1,18 @@
 """Backward-compatible public exports and non-executing CLI commands."""
 
 import json
+import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
-from dataclasses import replace
 
 from typer.testing import CliRunner
 
 from sydrel import verification as sdk
-from sydrel.cli.app import app as root_app
 from sydrel.cli import verification as commands
-from sydrel.verification import discovery, planning, project_evidence, model_evidence, unified
+from sydrel.cli.app import app as root_app
+from sydrel.verification import discovery, model_evidence, planning, project_evidence, unified
 from sydrel.verification import types as contracts
 
 
@@ -105,7 +105,7 @@ class PublicVerificationInterfaceTests(unittest.TestCase):
 
     def test_unknown_export_raises_attribute_error(self):
         with self.assertRaises(AttributeError):
-            getattr(sdk, "unknown_verification_interface")
+            _ = sdk.unknown_verification_interface
 
     def test_public_discovery_and_planning_are_callable(self):
         report = sdk.discover_project(self.root)
@@ -218,13 +218,16 @@ class PublicVerificationInterfaceTests(unittest.TestCase):
         self.assertNotIn("private-error", result.output)
 
     def test_cli_never_calls_unified_execution_or_loads_discovered_dataset(self):
-        with patch.object(
-            unified,
-            "prepare_unified_verification",
-        ) as prepare, patch.object(
-            unified,
-            "verify_approved_project",
-        ) as execute:
+        with (
+            patch.object(
+                unified,
+                "prepare_unified_verification",
+            ) as prepare,
+            patch.object(
+                unified,
+                "verify_approved_project",
+            ) as execute,
+        ):
             self.payload(self.invoke("discover"), 0)
             self.payload(self.invoke("plan"), 0)
             prepare.assert_not_called()

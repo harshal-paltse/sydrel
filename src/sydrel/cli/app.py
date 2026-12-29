@@ -15,11 +15,11 @@ except ImportError as exc:  # pragma: no cover
 
 from sydrel import __version__
 from sydrel.adapters.io import load_dataframe
+from sydrel.cli.verification import app as _verification_command_app
 from sydrel.core.types import GateStatus, TaskType
 from sydrel.drift.profile import build_reference_profile
 from sydrel.policy.schema import ReliabilityPolicy
 from sydrel.sdk.monitor import CheckBundle, Monitor
-from sydrel.cli.verification import app as _verification_command_app
 
 app = typer.Typer(
     name="sydrel",

@@ -26,23 +26,26 @@ ERROR = VerificationOutcome.ERROR
 
 
 class ScenarioOrchestrationTests(unittest.TestCase):
-
     @staticmethod
     def data(rows):
-        return pd.DataFrame({
-            "income": [50000 + (i % 10) * 1000 for i in range(rows)],
-            "age": [25 + (i % 20) for i in range(rows)],
-        })
+        return pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(rows)],
+                "age": [25 + (i % 20) for i in range(rows)],
+            }
+        )
 
     @staticmethod
     def plan(frameworks=("pandas", "scikit-learn")):
         discovery = DiscoveryReport(
-            sources=(SourceDiscovery(
-                "train.py",
-                frameworks,
-                ("data/train.csv",),
-                True,
-            ),),
+            sources=(
+                SourceDiscovery(
+                    "train.py",
+                    frameworks,
+                    ("data/train.csv",),
+                    True,
+                ),
+            ),
             issues=(),
             skipped_links=0,
         )
@@ -57,9 +60,7 @@ class ScenarioOrchestrationTests(unittest.TestCase):
             model_version="v1",
         ).reference
 
-        cls.policy = ReliabilityPolicy(
-            model_name="orchestration-test"
-        )
+        cls.policy = ReliabilityPolicy(model_name="orchestration-test")
 
         cls.labels = [i % 2 for i in range(120)]
 
@@ -93,9 +94,7 @@ class ScenarioOrchestrationTests(unittest.TestCase):
         self.assertEqual(report.reason_code, reason)
         self.assertEqual(report.outcome, INCONCLUSIVE)
         self.assertIsNone(report.scenario_report)
-        self.assertFalse(
-            report.to_dict()["project_acceptance_assessed"]
-        )
+        self.assertFalse(report.to_dict()["project_acceptance_assessed"])
 
     def test_prepare_never_executes_the_engine(self):
         with patch(EXECUTOR) as runner:
@@ -133,16 +132,12 @@ class ScenarioOrchestrationTests(unittest.TestCase):
 
     def test_authorization_cannot_be_reused_for_different_plan_or_request(self):
         first = self.prepare()
-        other_plan = self.prepare(
-            planning=self.plan(("pandas",))
-        )
+        other_plan = self.prepare(planning=self.plan(("pandas",)))
 
         same_plan_other_request = self.prepare()
         other_feature = self.prepare(feature="age")
 
-        other_candidate = self.prepare(
-            candidate=self.data(120).assign(age=90)
-        )
+        other_candidate = self.prepare(candidate=self.data(120).assign(age=90))
 
         approval = self.approve(first)
 
@@ -227,11 +222,7 @@ class ScenarioOrchestrationTests(unittest.TestCase):
 
         incomplete = replace(
             planning,
-            checks=tuple(
-                check
-                for check in planning.checks
-                if check.check_id != "data.quality"
-            ),
+            checks=tuple(check for check in planning.checks if check.check_id != "data.quality"),
         )
 
         request = self.prepare(planning=incomplete)
@@ -302,7 +293,6 @@ class ScenarioOrchestrationTests(unittest.TestCase):
         labels[0] = 999
 
         with patch(EXECUTOR, return_value=ScenarioReport(())) as runner:
-
             execute_approved_tabular_scenarios(
                 request,
                 authorization=self.approve(request),
@@ -330,7 +320,6 @@ class ScenarioOrchestrationTests(unittest.TestCase):
         request = self.prepare(candidate=source)
 
         with patch(EXECUTOR, return_value=ScenarioReport(())) as runner:
-
             execute_approved_tabular_scenarios(
                 request,
                 authorization=self.approve(request),
@@ -363,7 +352,6 @@ class ScenarioOrchestrationTests(unittest.TestCase):
 
     def test_invalid_inputs_rejected_without_execution(self):
         with patch(EXECUTOR) as runner:
-
             with self.assertRaises(TypeError):
                 self.prepare(candidate="dataset.csv")
 
@@ -386,9 +374,7 @@ class ScenarioOrchestrationTests(unittest.TestCase):
                 self.prepare(feature="unknown")
 
             with self.assertRaises(ValueError):
-                self.prepare(
-                    policy=ReliabilityPolicy(model_name="wrong")
-                )
+                self.prepare(policy=ReliabilityPolicy(model_name="wrong"))
 
             with self.assertRaises(ValueError):
                 self.prepare(missing_fraction=0)
@@ -418,9 +404,7 @@ class ScenarioOrchestrationTests(unittest.TestCase):
         self.assertTrue(report.execution_started)
         self.assertEqual(report.outcome, INCONCLUSIVE)
 
-        self.assertFalse(
-            report.to_dict()["project_acceptance_assessed"]
-        )
+        self.assertFalse(report.to_dict()["project_acceptance_assessed"])
 
     def test_invalid_result_and_exception_fail_closed(self):
         request = self.prepare()
@@ -476,9 +460,7 @@ class ScenarioOrchestrationTests(unittest.TestCase):
                 ),
             )
 
-            modified = ScenarioReport(
-                (changed,) + scenario_report.scenarios[1:]
-            )
+            modified = ScenarioReport((changed,) + scenario_report.scenarios[1:])
 
             with patch(EXECUTOR, return_value=modified):
                 report = execute_approved_tabular_scenarios(
@@ -488,20 +470,14 @@ class ScenarioOrchestrationTests(unittest.TestCase):
 
             self.assertEqual(report.outcome, outcome)
 
-            self.assertFalse(
-                report.to_dict()["project_acceptance_assessed"]
-            )
+            self.assertFalse(report.to_dict()["project_acceptance_assessed"])
 
     def test_serialization_is_metadata_only_and_deterministic(self):
         request = self.prepare()
 
-        first = execute_approved_tabular_scenarios(
-            request
-        ).to_dict()
+        first = execute_approved_tabular_scenarios(request).to_dict()
 
-        second = execute_approved_tabular_scenarios(
-            request
-        ).to_dict()
+        second = execute_approved_tabular_scenarios(request).to_dict()
 
         self.assertEqual(first, second)
         self.assertEqual(json.loads(json.dumps(first)), first)

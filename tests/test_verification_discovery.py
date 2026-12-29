@@ -31,44 +31,33 @@ class ProjectDiscoveryTests(unittest.TestCase):
         report = discover_project(self.root)
 
         self.assertTrue(report.complete)
-        self.assertEqual(
-            report.frameworks, ("pandas", "scikit-learn")
-        )
-        self.assertEqual(
-            report.dataset_references, ("data/train.csv",)
-        )
+        self.assertEqual(report.frameworks, ("pandas", "scikit-learn"))
+        self.assertEqual(report.dataset_references, ("data/train.csv",))
 
     def test_detect_entrypoint(self):
         self.write(
             "train.py",
-            'if __name__ == "__main__":\n'
-            "    pass\n",
+            'if __name__ == "__main__":\n    pass\n',
         )
 
         report = discover_project(self.root)
 
-        self.assertEqual(
-            report.entrypoint_candidates, ("train.py",)
-        )
+        self.assertEqual(report.entrypoint_candidates, ("train.py",))
 
     def test_direct_reader_alias(self):
         self.write(
             "load.py",
-            "from pandas import read_parquet as load\n"
-            'data = load("data/batch.parquet")\n',
+            'from pandas import read_parquet as load\ndata = load("data/batch.parquet")\n',
         )
 
         report = discover_project(self.root)
 
-        self.assertEqual(
-            report.dataset_references, ("data/batch.parquet",)
-        )
+        self.assertEqual(report.dataset_references, ("data/batch.parquet",))
 
     def test_project_code_is_not_executed(self):
         self.write(
             "train.py",
-            'raise RuntimeError("Project must not execute")\n'
-            "import pandas\n",
+            'raise RuntimeError("Project must not execute")\nimport pandas\n',
         )
 
         report = discover_project(self.root)
@@ -79,16 +68,13 @@ class ProjectDiscoveryTests(unittest.TestCase):
     def test_dataset_does_not_need_to_exist(self):
         self.write(
             "load.py",
-            "import pandas as pd\n"
-            'pd.read_csv("missing.csv")\n',
+            'import pandas as pd\npd.read_csv("missing.csv")\n',
         )
 
         report = discover_project(self.root)
 
         self.assertTrue(report.complete)
-        self.assertEqual(
-            report.dataset_references, ("missing.csv",)
-        )
+        self.assertEqual(report.dataset_references, ("missing.csv",))
 
     def test_unsafe_dataset_references_are_omitted(self):
         self.write(
@@ -107,8 +93,7 @@ class ProjectDiscoveryTests(unittest.TestCase):
     def test_dynamic_dataset_path_is_not_invented(self):
         self.write(
             "load.py",
-            "import pandas as pd\n"
-            "pd.read_csv(dataset_path)\n",
+            "import pandas as pd\npd.read_csv(dataset_path)\n",
         )
 
         report = discover_project(self.root)
@@ -132,21 +117,15 @@ class ProjectDiscoveryTests(unittest.TestCase):
         report = discover_project(self.root)
 
         self.assertFalse(report.complete)
-        self.assertEqual(
-            report.issues[0].code, "source_parse_error"
-        )
+        self.assertEqual(report.issues[0].code, "source_parse_error")
 
     def test_size_limit_is_reported(self):
         self.write("large.py", "a = 1\n" * 100)
 
-        report = discover_project(
-            self.root, max_file_bytes=20
-        )
+        report = discover_project(self.root, max_file_bytes=20)
 
         self.assertFalse(report.complete)
-        self.assertEqual(
-            report.issues[0].code, "file_size_limit"
-        )
+        self.assertEqual(report.issues[0].code, "file_size_limit")
 
     def test_file_limit_is_reported(self):
         self.write("one.py", "import pandas\n")

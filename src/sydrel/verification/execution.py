@@ -33,9 +33,7 @@ EXECUTION_SCHEMA_VERSION = 1
 HEALTHY_CONTROL = "scenario.healthy_control"
 MISSING_VALUES = "scenario.missing_values"
 MISSING_FEATURE = "scenario.missing_feature"
-SCENARIO_PLAN = VerificationPlan(
-    (HEALTHY_CONTROL, MISSING_VALUES, MISSING_FEATURE)
-)
+SCENARIO_PLAN = VerificationPlan((HEALTHY_CONTROL, MISSING_VALUES, MISSING_FEATURE))
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,11 +67,7 @@ class ScenarioResult:
             "outcome": self.result.outcome.value,
             "summary": self.result.summary,
             "expected_gate": self.expected_gate.value,
-            "observed_gate": (
-                self.observed_gate.value
-                if self.observed_gate is not None
-                else None
-            ),
+            "observed_gate": (self.observed_gate.value if self.observed_gate is not None else None),
             "engine_evidence_available": self.engine_evidence_available,
             "fault": fault,
             "matched_issue_type": self.matched_issue_type,
@@ -119,9 +113,7 @@ class ScenarioReport:
             "scenario_suite_passed": self.passed,
             "project_acceptance_assessed": False,
             "planned_scenario_ids": list(SCENARIO_PLAN.check_ids),
-            "missing_scenario_ids": list(
-                self._verification().missing_check_ids
-            ),
+            "missing_scenario_ids": list(self._verification().missing_check_ids),
             "scenarios": [
                 by_id[scenario_id].to_dict()
                 for scenario_id in SCENARIO_PLAN.check_ids
@@ -142,9 +134,7 @@ def _scenario_result(
     rule_ids: tuple[str, ...] = (),
 ) -> ScenarioResult:
     expected = (
-        VerificationOutcome.PASS
-        if scenario_id == HEALTHY_CONTROL
-        else VerificationOutcome.FAIL
+        VerificationOutcome.PASS if scenario_id == HEALTHY_CONTROL else VerificationOutcome.FAIL
     )
     return ScenarioResult(
         result=CheckResult(scenario_id, outcome, summary),
@@ -171,11 +161,7 @@ def _targeted_evidence(
     this specific synthetic fault was detected by the relevant gate.
     """
     quality = bundle.report.quality
-    issue_type = (
-        "high_null_rate"
-        if fault.kind is FaultKind.MISSING_VALUES
-        else "missing_column"
-    )
+    issue_type = "high_null_rate" if fault.kind is FaultKind.MISSING_VALUES else "missing_column"
     matching = tuple(
         issue
         for issue in quality.issues
@@ -195,9 +181,7 @@ def _targeted_evidence(
         if quality.feature_failures.get(fault.feature) is True:
             allowed.add(("quality.max_failure_fail", "quality.failure_score"))
         if any(issue.severity == Severity.CRITICAL for issue in matching):
-            allowed.add(
-                ("quality.no_critical_issues", "quality.critical_issue_count")
-            )
+            allowed.add(("quality.no_critical_issues", "quality.critical_issue_count"))
 
     rule_ids = tuple(
         sorted(
@@ -276,22 +260,16 @@ def _assess(
     status = getattr(gate.status, "value", gate.status)
     if observed is VerificationOutcome.WARN:
         if status != "warn":
-            return result(
-                VerificationOutcome.ERROR, "Inconsistent warning evidence."
-            )
+            return result(VerificationOutcome.ERROR, "Inconsistent warning evidence.")
         if scenario_id == HEALTHY_CONTROL:
-            return result(
-                VerificationOutcome.WARN, "Healthy control returned warnings."
-            )
+            return result(VerificationOutcome.WARN, "Healthy control returned warnings.")
         return result(
             VerificationOutcome.INCONCLUSIVE,
             "Warning-only evidence does not establish fault rejection.",
         )
 
     if observed is VerificationOutcome.PASS:
-        consistent = (
-            status == "pass" and gate.passed is True and gate.exit_code == 0
-        )
+        consistent = status == "pass" and gate.passed is True and gate.exit_code == 0
     else:
         consistent = (
             observed is VerificationOutcome.FAIL
@@ -307,12 +285,8 @@ def _assess(
 
     if scenario_id == HEALTHY_CONTROL:
         if observed is VerificationOutcome.PASS:
-            return result(
-                VerificationOutcome.PASS, "Healthy control passed."
-            )
-        return result(
-            VerificationOutcome.FAIL, "Healthy control was rejected."
-        )
+            return result(VerificationOutcome.PASS, "Healthy control passed.")
+        return result(VerificationOutcome.FAIL, "Healthy control was rejected.")
 
     if observed is VerificationOutcome.PASS:
         return result(
@@ -374,10 +348,7 @@ def execute_tabular_scenarios(
         raise ValueError("An explicit feature name is required.")
     if feature not in reference.features or feature not in candidate.columns:
         raise ValueError("Select a feature present in reference and candidate.")
-    if (
-        isinstance(missing_fraction, bool)
-        or not isinstance(missing_fraction, (int, float))
-    ):
+    if isinstance(missing_fraction, bool) or not isinstance(missing_fraction, (int, float)):
         raise TypeError("Missing fraction must be a real number.")
     if not math.isfinite(missing_fraction) or not 0 < missing_fraction <= 1:
         raise ValueError("Missing fraction must be greater than 0 and at most 1.")

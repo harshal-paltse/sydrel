@@ -17,10 +17,12 @@ from sydrel.verification.types import VerificationOutcome
 
 class SyntheticFaultTests(unittest.TestCase):
     def setUp(self):
-        self.data = pd.DataFrame({
-            "income": [10, 20, 30, 40],
-            "age": [25, 26, 27, 28],
-        })
+        self.data = pd.DataFrame(
+            {
+                "income": [10, 20, 30, 40],
+                "age": [25, 26, 27, 28],
+            }
+        )
 
     def test_complete_missing_value_injection(self):
         fault = inject_missing_values(
@@ -34,9 +36,7 @@ class SyntheticFaultTests(unittest.TestCase):
         )
 
         self.assertEqual(fault.affected_rows, 4)
-        self.assertTrue(
-            fault.candidate["income"].isna().all()
-        )
+        self.assertTrue(fault.candidate["income"].isna().all())
 
     def test_partial_missing_value_injection(self):
         fault = inject_missing_values(
@@ -119,10 +119,12 @@ class SyntheticFaultTests(unittest.TestCase):
         )
 
     def test_existing_missing_values_are_not_counted_as_new(self):
-        data = pd.DataFrame({
-            "income": [None, 20, 30, 40],
-            "age": [25, 26, 27, 28],
-        })
+        data = pd.DataFrame(
+            {
+                "income": [None, 20, 30, 40],
+                "age": [25, 26, 27, 28],
+            }
+        )
 
         fault = inject_missing_values(
             data,
@@ -138,10 +140,12 @@ class SyntheticFaultTests(unittest.TestCase):
         )
 
     def test_already_missing_feature_rejects_noop(self):
-        data = pd.DataFrame({
-            "income": [None, None],
-            "age": [25, 26],
-        })
+        data = pd.DataFrame(
+            {
+                "income": [None, None],
+                "age": [25, 26],
+            }
+        )
 
         with self.assertRaises(ValueError):
             inject_missing_values(data, "income")
@@ -235,9 +239,7 @@ class SyntheticFaultTests(unittest.TestCase):
             "income",
         )
 
-        metadata = json.loads(
-            json.dumps(fault.to_dict())
-        )
+        metadata = json.loads(json.dumps(fault.to_dict()))
 
         self.assertTrue(metadata["synthetic"])
         self.assertEqual(
@@ -251,27 +253,19 @@ class SyntheticFaultTests(unittest.TestCase):
 
 class SyntheticFaultIntegrationTests(unittest.TestCase):
     def test_existing_engine_detects_generated_missing_values(self):
-        reference_data = pd.DataFrame({
-            "income": [
-                50000 + (i % 10) * 1000
-                for i in range(200)
-            ],
-            "age": [
-                25 + (i % 20)
-                for i in range(200)
-            ],
-        })
+        reference_data = pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(200)],
+                "age": [25 + (i % 20) for i in range(200)],
+            }
+        )
 
-        candidate = pd.DataFrame({
-            "income": [
-                50000 + (i % 10) * 1000
-                for i in range(120)
-            ],
-            "age": [
-                25 + (i % 20)
-                for i in range(120)
-            ],
-        })
+        candidate = pd.DataFrame(
+            {
+                "income": [50000 + (i % 10) * 1000 for i in range(120)],
+                "age": [25 + (i % 20) for i in range(120)],
+            }
+        )
 
         original = candidate.copy(deep=True)
 
@@ -334,7 +328,8 @@ class SyntheticFaultIntegrationTests(unittest.TestCase):
                     issue.issue_type,
                     "value",
                     issue.issue_type,
-                ) == "high_null_rate"
+                )
+                == "high_null_rate"
                 for issue in observed.bundle.report.quality.issues
             )
         )

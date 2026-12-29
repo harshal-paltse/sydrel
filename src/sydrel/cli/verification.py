@@ -1,7 +1,7 @@
 """Read-only CLI discovery and planning; never execute discovered code."""
 
-from pathlib import Path
 import json
+from pathlib import Path
 
 import typer
 
@@ -24,15 +24,19 @@ def _inspect(project_path: Path, command: str) -> tuple[dict[str, object], int]:
         discovery = discover_project(project_path)
         planning = propose_verification(discovery)
         blocked = (
-            not discovery.complete or bool(discovery.skipped_links)
-            or not discovery.sources or bool(planning.coverage_blockers)
+            not discovery.complete
+            or bool(discovery.skipped_links)
+            or not discovery.sources
+            or bool(planning.coverage_blockers)
         )
         payload["discovery"] = discovery.to_dict()
         payload["coverage_blockers"] = list(planning.coverage_blockers)
         if command == "plan":
             payload["planning"] = planning.to_dict()
-        payload["status"] = "inconclusive" if blocked else (
-            "proposal_ready" if command == "plan" else "discovery_complete"
+        payload["status"] = (
+            "inconclusive"
+            if blocked
+            else ("proposal_ready" if command == "plan" else "discovery_complete")
         )
         return payload, 1 if blocked else 0
     except Exception:

@@ -32,17 +32,17 @@ SCHEMA_CHECK = "data.schema"
 QUALITY_CHECK = "data.quality"
 DRIFT_CHECK = "data.drift"
 
-TABULAR_EVIDENCE_PLAN = VerificationPlan(
-    (SCHEMA_CHECK, QUALITY_CHECK, DRIFT_CHECK)
-)
+TABULAR_EVIDENCE_PLAN = VerificationPlan((SCHEMA_CHECK, QUALITY_CHECK, DRIFT_CHECK))
 
-REQUIRED_PLAN_IDS = frozenset({
-    "project.discovery",
-    "project.coverage",
-    "policy.approval",
-    "data.selection",
-    *TABULAR_EVIDENCE_PLAN.check_ids,
-})
+REQUIRED_PLAN_IDS = frozenset(
+    {
+        "project.discovery",
+        "project.coverage",
+        "policy.approval",
+        "data.selection",
+        *TABULAR_EVIDENCE_PLAN.check_ids,
+    }
+)
 
 SUPPORTED_FRAMEWORKS = frozenset({"pandas", "scikit-learn"})
 
@@ -66,14 +66,11 @@ def _fingerprint(planning: PlanningReport) -> str:
         allow_nan=False,
     )
 
-    return hashlib.sha256(
-        value.encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
 class EvidenceScope:
-
     plan_sha256: str
     model_name: str
     model_version: str
@@ -123,7 +120,6 @@ class EvidenceCollectionAuthorization:
 
 @dataclass(frozen=True, slots=True)
 class IndependentCheckEvidence:
-
     result: CheckResult
     reason_code: str
 
@@ -143,7 +139,6 @@ class IndependentCheckEvidence:
 
 @dataclass(frozen=True, slots=True)
 class EvidenceCollectionReport:
-
     scope: EvidenceScope
     plan: VerificationPlan
     pending_requirements: tuple[str, ...]
@@ -205,14 +200,8 @@ def _check(
 def _snapshot(data: pd.DataFrame) -> pd.DataFrame:
 
     for column in data.select_dtypes(include=["object"]).columns:
-
-        if any(
-            not pd.api.types.is_scalar(value)
-            for value in data[column]
-        ):
-            raise ValueError(
-                "Nested object-valued cells are not supported."
-            )
+        if any(not pd.api.types.is_scalar(value) for value in data[column]):
+            raise ValueError("Nested object-valued cells are not supported.")
 
     return data.copy(deep=True)
 
@@ -255,17 +244,12 @@ def _validate_inputs(
         raise ValueError("Reference and policy model names do not match.")
 
     if candidate.empty or not candidate.columns.is_unique:
-        raise ValueError(
-            "Expected a nonempty candidate with unique columns."
-        )
+        raise ValueError("Expected a nonempty candidate with unique columns.")
 
     if not reference.features:
         raise ValueError("Reference has no feature contract.")
 
-    if not all(
-        isinstance(column, str)
-        for column in candidate.columns
-    ):
+    if not all(isinstance(column, str) for column in candidate.columns):
         raise ValueError("Expected string column names.")
 
 
@@ -313,7 +297,6 @@ def prepare_tabular_evidence_collection(
 
 @dataclass(frozen=True, slots=True)
 class _Rule:
-
     rule_id: str
     metric: str
     operator: str
@@ -351,10 +334,7 @@ def _domain(metric: str, check_id: str) -> bool:
         return metric == "quality.schema_valid"
 
     if check_id == QUALITY_CHECK:
-        return (
-            metric.startswith("quality.")
-            and metric != "quality.schema_valid"
-        )
+        return metric.startswith("quality.") and metric != "quality.schema_valid"
 
     return metric.startswith(("drift.", "feature."))
 
@@ -376,14 +356,9 @@ def _rules_result(
     known = {spec.rule_id for spec in specs}
 
     for spec in specs:
-
-        matches = [
-            item for item in bundle.gate.evaluations
-            if item.rule_id == spec.rule_id
-        ]
+        matches = [item for item in bundle.gate.evaluations if item.rule_id == spec.rule_id]
 
         if not spec.enabled:
-
             if matches:
                 return _check(
                     check_id,
@@ -445,13 +420,9 @@ def _rules_result(
     # Unknown or custom data rules are not silently ignored.
 
     unknown = any(
-        _domain(item.metric, check_id)
-        and item.rule_id not in known
+        _domain(item.metric, check_id) and item.rule_id not in known
         for item in bundle.gate.evaluations
-    ) or any(
-        rule.enabled and _domain(rule.metric, check_id)
-        for rule in policy.custom_rules
-    )
+    ) or any(rule.enabled and _domain(rule.metric, check_id) for rule in policy.custom_rules)
 
     ids = tuple(verified)
     absent = tuple(missing)
@@ -502,18 +473,9 @@ def _quality_coverage(
         quality.row_count == rows
         and set(quality.feature_failures) == features
         and set(quality.null_rates) == features
-        and all(
-            type(value) is bool
-            for value in quality.feature_failures.values()
-        )
-        and all(
-            _number(value, 0, 1)
-            for value in quality.null_rates.values()
-        )
-        and all(
-            issue.feature in features
-            for issue in quality.issues
-        )
+        and all(type(value) is bool for value in quality.feature_failures.values())
+        and all(_number(value, 0, 1) for value in quality.null_rates.values())
+        and all(issue.feature in features for issue in quality.issues)
     )
 
 
@@ -545,17 +507,15 @@ def _schema_result(
         )
 
     schema_issue = any(
-        issue.issue_type in {
+        issue.issue_type
+        in {
             "missing_column",
             "dtype_mismatch",
         }
         for issue in quality.issues
     )
 
-    if quality.schema_valid is True and (
-        schema_issue
-        or not features.issubset(candidate.columns)
-    ):
+    if quality.schema_valid is True and (schema_issue or not features.issubset(candidate.columns)):
         return _check(
             SCHEMA_CHECK,
             ERROR,
@@ -610,10 +570,7 @@ def _quality_result(
             "invalid_quality_metric",
         )
 
-    critical = float(sum(
-        issue.severity == Severity.CRITICAL
-        for issue in quality.issues
-    ))
+    critical = float(sum(issue.severity == Severity.CRITICAL for issue in quality.issues))
 
     return _rules_result(
         QUALITY_CHECK,
@@ -661,21 +618,14 @@ def _drift_result(
 
     names = [item.feature for item in drift.features]
 
-    if (
-        len(names) != len(set(names))
-        or drift.total_features != len(names)
-    ):
+    if len(names) != len(set(names)) or drift.total_features != len(names):
         return _check(
             DRIFT_CHECK,
             ERROR,
             "inconsistent_drift_coverage",
         )
 
-    if (
-        set(names) != set(features)
-        or drift.sample_count != rows
-        or drift.warnings
-    ):
+    if set(names) != set(features) or drift.sample_count != rows or drift.warnings:
         return _check(
             DRIFT_CHECK,
             INCONCLUSIVE,
@@ -687,7 +637,6 @@ def _drift_result(
     minimum = DriftConfig().min_samples
 
     for item in drift.features:
-
         ref = features[item.feature]
 
         if (
@@ -714,10 +663,7 @@ def _drift_result(
                 "reference_drift_evidence_missing",
             )
 
-        if (
-            ref.dtype == "categorical"
-            and not ref.category_proportions
-        ):
+        if ref.dtype == "categorical" and not ref.category_proportions:
             return _check(
                 DRIFT_CHECK,
                 INCONCLUSIVE,
@@ -736,14 +682,9 @@ def _drift_result(
                 "invalid_feature_drift_metric",
             )
 
-    if (
-        not _number(drift.drift_score, 0, 1)
-        or set(drift.drifted_features) != {
-            item.feature
-            for item in drift.features
-            if item.is_drifted
-        }
-    ):
+    if not _number(drift.drift_score, 0, 1) or set(drift.drifted_features) != {
+        item.feature for item in drift.features if item.is_drifted
+    }:
         return _check(
             DRIFT_CHECK,
             ERROR,
@@ -801,8 +742,7 @@ def _collect_checks(
     def all_checks(outcome, reason):
 
         return tuple(
-            _check(check_id, outcome, reason)
-            for check_id in TABULAR_EVIDENCE_PLAN.check_ids
+            _check(check_id, outcome, reason) for check_id in TABULAR_EVIDENCE_PLAN.check_ids
         )
 
     if not isinstance(evidence, TabularGateEvidence):
@@ -816,10 +756,7 @@ def _collect_checks(
     if observed is ERROR:
         return all_checks(ERROR, "reliability_engine_error")
 
-    if (
-        observed is INCONCLUSIVE
-        or not isinstance(evidence.bundle, CheckBundle)
-    ):
+    if observed is INCONCLUSIVE or not isinstance(evidence.bundle, CheckBundle):
         return all_checks(
             INCONCLUSIVE,
             "engine_evidence_unavailable",
@@ -844,9 +781,7 @@ def _collect_checks(
         )
 
     if observed is PASS and any(
-        item.passed is False
-        for item in gate.evaluations
-        if item.action in ("fail", "warn")
+        item.passed is False for item in gate.evaluations if item.action in ("fail", "warn")
     ):
         return all_checks(
             ERROR,
@@ -888,7 +823,6 @@ def _collect_checks(
     results = []
 
     for check_id, assess in checks:
-
         try:
             results.append(assess())
 
@@ -951,9 +885,7 @@ def collect_approved_tabular_evidence(
     if (
         not frameworks & SUPPORTED_FRAMEWORKS
         or frameworks - SUPPORTED_FRAMEWORKS - {"numpy"}
-        or not REQUIRED_PLAN_IDS.issubset(
-            planning.plan.check_ids
-        )
+        or not REQUIRED_PLAN_IDS.issubset(planning.plan.check_ids)
     ):
         return report("unsupported_or_incomplete_plan")
 
@@ -961,7 +893,8 @@ def collect_approved_tabular_evidence(
         request._reference.model_name != request.scope.model_name
         or request._reference.model_version != request.scope.model_version
         or len(request._reference.features) != request.scope.reference_features
-        or request._candidate.shape != (
+        or request._candidate.shape
+        != (
             request.scope.rows,
             request.scope.columns,
         )
@@ -997,7 +930,6 @@ def collect_approved_tabular_evidence(
         )
 
     except Exception:
-
         checks = tuple(
             _check(
                 check_id,

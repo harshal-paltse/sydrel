@@ -1,28 +1,33 @@
 """Unified acceptance integration and fail-closed regression tests."""
 
-from dataclasses import replace
 import json
+import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 import pandas as pd
 
 from sydrel import Monitor, ReliabilityPolicy
+from sydrel.verification import unified
 from sydrel.verification.discovery import discover_project
+from sydrel.verification.model_evidence import (
+    LabeledEvaluation,
+    MetricThreshold,
+    PerformanceEvidence,
+    PredictionEvidence,
+    RowIdentityContract,
+    SplitEvidence,
+)
 from sydrel.verification.planning import propose_verification
 from sydrel.verification.project_evidence import DatasetSelection
-from sydrel.verification.model_evidence import (
-    RowIdentityContract, SplitEvidence, LabeledEvaluation,
-    PredictionEvidence, MetricThreshold, PerformanceEvidence,
-)
 from sydrel.verification.types import VerificationOutcome as O
 from sydrel.verification.unified import (
-    UnifiedVerificationAuthorization, prepare_unified_verification,
+    UnifiedVerificationAuthorization,
+    prepare_unified_verification,
     verify_approved_project,
 )
-from sydrel.verification import unified
 
 MODULE = "sydrel.verification.unified"
 
@@ -30,15 +35,19 @@ MODULE = "sydrel.verification.unified"
 class UnifiedVerificationTests(unittest.TestCase):
     @staticmethod
     def data(rows):
-        return pd.DataFrame({
-            "income": [50000 + i % 10 * 1000 for i in range(rows)],
-            "age": [25 + i % 20 for i in range(rows)],
-        })
+        return pd.DataFrame(
+            {
+                "income": [50000 + i % 10 * 1000 for i in range(rows)],
+                "age": [25 + i % 20 for i in range(rows)],
+            }
+        )
 
     @classmethod
     def setUpClass(cls):
         cls.reference = Monitor(
-            cls.data(200), model_name="unified", model_version="v1",
+            cls.data(200),
+            model_name="unified",
+            model_version="v1",
         ).reference
 
     def setUp(self):
@@ -49,28 +58,39 @@ class UnifiedVerificationTests(unittest.TestCase):
         self.write_source()
         self.policy = ReliabilityPolicy(model_name="unified")
         self.selection = DatasetSelection(
-            "private-reference", "private-candidate", "reference_profile",
-            "candidate_dataset", "in_memory",
+            "private-reference",
+            "private-candidate",
+            "reference_profile",
+            "candidate_dataset",
+            "in_memory",
         )
         self.rows = tuple(range(120))
         self.labels = tuple(i % 2 for i in self.rows)
-        self.confidences = (.91,) * len(self.rows)
+        self.confidences = (0.91,) * len(self.rows)
         self.identity = RowIdentityContract("private-row-key", "integer")
         self.split = SplitEvidence(self.identity, tuple(range(1000, 1200)), self.rows)
         self.evaluation = LabeledEvaluation(
-            self.identity, "private-protocol", "binary_classification", self.rows, self.labels,
+            self.identity,
+            "private-protocol",
+            "binary_classification",
+            self.rows,
+            self.labels,
         )
         self.baseline = PredictionEvidence("v0", "private-protocol", self.rows, self.labels)
         self.candidate = PredictionEvidence("v1", "private-protocol", self.rows, self.labels)
         self.performance = PerformanceEvidence(
-            self.evaluation, self.baseline, self.candidate,
+            self.evaluation,
+            self.baseline,
+            self.candidate,
             (MetricThreshold("accuracy", 0), MetricThreshold("f1", 0)),
         )
 
     def write_source(self, model=True, hint=True, extra=""):
         self.source.write_text(
-            "import pandas as pd\n" + ("import sklearn\n" if model else "")
-            + extra + ("pd.read_csv('private-file.csv')\n" if hint else "")
+            "import pandas as pd\n"
+            + ("import sklearn\n" if model else "")
+            + extra
+            + ("pd.read_csv('private-file.csv')\n" if hint else "")
             + "raise RuntimeError('must never execute')\n",
             encoding="utf-8",
         )
@@ -79,13 +99,17 @@ class UnifiedVerificationTests(unittest.TestCase):
         discovery = discover_project(self.root)
         planning = propose_verification(discovery)
         inputs = dict(
-            confirmed_frameworks=discovery.frameworks, policy=self.policy,
-            reference=self.reference, candidate=self.data(120),
-            selection=self.selection, confidences=self.confidences,
+            confirmed_frameworks=discovery.frameworks,
+            policy=self.policy,
+            reference=self.reference,
+            candidate=self.data(120),
+            selection=self.selection,
+            confidences=self.confidences,
         )
         if "scikit-learn" in discovery.frameworks:
-            inputs.update(split=self.split, performance=self.performance,
-                          candidate_identity=self.identity)
+            inputs.update(
+                split=self.split, performance=self.performance, candidate_identity=self.identity
+            )
         else:
             inputs.update(tabular_labels=self.labels, tabular_predictions=self.labels)
         inputs.update(overrides)
@@ -94,10 +118,17 @@ class UnifiedVerificationTests(unittest.TestCase):
     @staticmethod
     def approval(request, **overrides):
         flags = dict(
-            approved=True, discovery_confirmed=True, scope_approved=True,
-            policy_approved=True, datasets_approved=True, schema_approved=True,
-            reference_approved=True, tabular_approved=True,
-            row_binding_approved=True, split_approved=True, performance_approved=True,
+            approved=True,
+            discovery_confirmed=True,
+            scope_approved=True,
+            policy_approved=True,
+            datasets_approved=True,
+            schema_approved=True,
+            reference_approved=True,
+            tabular_approved=True,
+            row_binding_approved=True,
+            split_approved=True,
+            performance_approved=True,
         )
         flags.update(overrides)
         return UnifiedVerificationAuthorization(request, **flags)
@@ -134,27 +165,37 @@ class UnifiedVerificationTests(unittest.TestCase):
         self.assertFalse((self.root / "private-file.csv").exists())
 
     def test_preparation_and_invalid_general_authorization_do_not_collect(self):
-        with patch(MODULE + ".project.collect_approved_project_evidence") as p, patch(
-            MODULE + ".evaluate_tabular_gate"
-        ) as t, patch(MODULE + ".model.collect_approved_model_evidence") as m:
+        with (
+            patch(MODULE + ".project.collect_approved_project_evidence") as p,
+            patch(MODULE + ".evaluate_tabular_gate") as t,
+            patch(MODULE + ".model.collect_approved_model_evidence") as m,
+        ):
             request = self.prepare()
             self.assertFalse(verify_approved_project(request).collection_started)
             for val in (False, None, 1, "true"):
                 self.assertFalse(self.verify(request, approved=val).collection_started)
-            self.assertFalse(verify_approved_project(
-                self.prepare(), authorization=self.approval(request),
-            ).collection_started)
+            self.assertFalse(
+                verify_approved_project(
+                    self.prepare(),
+                    authorization=self.approval(request),
+                ).collection_started
+            )
             p.assert_not_called()
             t.assert_not_called()
             m.assert_not_called()
 
     def test_specific_policy_or_dataset_approval_blocks_execution(self):
         request = self.prepare()
-        with patch(MODULE + ".evaluate_tabular_gate") as t, patch(
-            MODULE + ".model.collect_approved_model_evidence"
-        ) as m:
-            for flag in ("scope_approved", "policy_approved", "datasets_approved",
-                         "discovery_confirmed"):
+        with (
+            patch(MODULE + ".evaluate_tabular_gate") as t,
+            patch(MODULE + ".model.collect_approved_model_evidence") as m,
+        ):
+            for flag in (
+                "scope_approved",
+                "policy_approved",
+                "datasets_approved",
+                "discovery_confirmed",
+            ):
                 report = self.verify(request, **{flag: False})
                 self.assertFalse(report.accepted)
             t.assert_not_called()
@@ -179,9 +220,10 @@ class UnifiedVerificationTests(unittest.TestCase):
     def test_changed_discovery_blocks_gate_and_model_execution(self):
         request = self.prepare()
         self.write_source(extra="import torch\n")
-        with patch(MODULE + ".evaluate_tabular_gate") as t, patch(
-            MODULE + ".model.collect_approved_model_evidence"
-        ) as m:
+        with (
+            patch(MODULE + ".evaluate_tabular_gate") as t,
+            patch(MODULE + ".model.collect_approved_model_evidence") as m,
+        ):
             report = self.verify(request)
             self.assertFalse(report.accepted)
             self.assertEqual(self.outcomes(report)["project.discovery"], O.INCONCLUSIVE)
@@ -199,7 +241,9 @@ class UnifiedVerificationTests(unittest.TestCase):
             t.assert_not_called()
 
     def test_cross_evidence_row_and_model_mismatch_blocks_all_collection(self):
-        changed_version = replace(self.performance, candidate=replace(self.candidate, model_id="v2"))
+        changed_version = replace(
+            self.performance, candidate=replace(self.candidate, model_id="v2")
+        )
         for request in (
             self.prepare(candidate=self.data(120).set_axis(tuple(range(1, 121)))),
             self.prepare(split=replace(self.split, evaluation_ids=self.rows[::-1])),
@@ -237,19 +281,28 @@ class UnifiedVerificationTests(unittest.TestCase):
         self.assertEqual(self.outcomes(report)["model.split_overlap"], O.FAIL)
         self.assertEqual(report.outcome, O.FAIL)
         self.assertFalse(report.accepted)
-        degraded = replace(self.performance, candidate=replace(
-            self.candidate, predictions=(0,) * len(self.rows),
-        ))
+        degraded = replace(
+            self.performance,
+            candidate=replace(
+                self.candidate,
+                predictions=(0,) * len(self.rows),
+            ),
+        )
         report = self.verify(self.prepare(performance=degraded))
         self.assertEqual(self.outcomes(report)["model.performance_regression"], O.FAIL)
         self.assertFalse(report.accepted)
 
     def test_real_aggregate_failure_blocks_even_when_all_nine_checks_pass(self):
-        policy = self.policy.model_copy(update={
-            "health": self.policy.health.model_copy(update={
-                "min_score_fail": 100.0, "min_score_warn": 100.0,
-            }),
-        })
+        policy = self.policy.model_copy(
+            update={
+                "health": self.policy.health.model_copy(
+                    update={
+                        "min_score_fail": 100.0,
+                        "min_score_warn": 100.0,
+                    }
+                ),
+            }
+        )
         report = self.verify(self.prepare(policy=policy))
         self.assertEqual(report.aggregate_gate_outcome, O.FAIL)
         self.assertTrue(report.mandatory_report.accepted)
@@ -334,9 +387,15 @@ class UnifiedVerificationTests(unittest.TestCase):
         second = self.verify(request).to_dict()
         self.assertEqual(first, second)
         serialized = json.dumps(first, allow_nan=False, sort_keys=True)
-        for secret in ("private-row-key", "private-protocol", "private-file.csv",
-                       "private-pipeline.py", "private-reference", "private-candidate",
-                       str(self.root)):
+        for secret in (
+            "private-row-key",
+            "private-protocol",
+            "private-file.csv",
+            "private-pipeline.py",
+            "private-reference",
+            "private-candidate",
+            str(self.root),
+        ):
             self.assertNotIn(secret, serialized)
 
 

@@ -26,15 +26,17 @@ EXECUTION_SCOPE = "controlled_tabular_scenarios"
 _SUPPORTED_FRAMEWORKS = frozenset({"pandas", "scikit-learn"})
 _UTILITY_FRAMEWORKS = frozenset({"numpy"})
 
-_REQUIRED_PLAN_CHECKS = frozenset({
-    "project.discovery",
-    "project.coverage",
-    "policy.approval",
-    "data.selection",
-    "data.schema",
-    "data.quality",
-    "data.drift",
-})
+_REQUIRED_PLAN_CHECKS = frozenset(
+    {
+        "project.discovery",
+        "project.coverage",
+        "policy.approval",
+        "data.selection",
+        "data.schema",
+        "data.quality",
+        "data.drift",
+    }
+)
 
 
 def _plan_fingerprint(planning: PlanningReport) -> str:
@@ -139,9 +141,7 @@ class OrchestrationReport:
             "pending_requirements": list(self.pending_requirements),
             "coverage_blockers": list(self.coverage_blockers),
             "scenario_report": (
-                self.scenario_report.to_dict()
-                if self.scenario_report is not None
-                else None
+                self.scenario_report.to_dict() if self.scenario_report is not None else None
             ),
         }
 
@@ -175,10 +175,7 @@ def _validate_inputs(
     if feature not in reference.features or feature not in candidate.columns:
         raise ValueError("Select a feature present in reference and candidate.")
 
-    if (
-        isinstance(missing_fraction, bool)
-        or not isinstance(missing_fraction, (int, float))
-    ):
+    if isinstance(missing_fraction, bool) or not isinstance(missing_fraction, (int, float)):
         raise TypeError("Missing fraction must be a real number.")
 
     if not math.isfinite(missing_fraction) or not 0 < missing_fraction <= 1:
@@ -232,9 +229,7 @@ def prepare_tabular_scenario_execution(
     if not isinstance(planning, PlanningReport):
         raise TypeError("Expected a PlanningReport.")
 
-    _validate_inputs(
-        reference, candidate, policy, feature, missing_fraction
-    )
+    _validate_inputs(reference, candidate, policy, feature, missing_fraction)
 
     plan_snapshot = deepcopy(planning)
     reference_snapshot = reference.model_copy(deep=True)
