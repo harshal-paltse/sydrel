@@ -23,6 +23,7 @@ class QualityConfig(BaseModel):
     range_tolerance_ratio: float = 0.10
     out_of_range_rate_threshold: float = 0.05
     unseen_category_rate_threshold: float = 0.10
+    non_numeric_rate_threshold: float = 0.05
 
 
 def _check_feature_quality(
@@ -66,7 +67,8 @@ def _check_feature_quality(
     if ref_profile.dtype == "numeric":
         if not pd.api.types.is_numeric_dtype(series):
             coerced = pd.to_numeric(series, errors="coerce")
-            if coerced.dropna().empty and not non_null.empty:
+            invalid_rate = float(coerced[series.notna()].isna().mean()) if len(non_null) else 0.0
+            if invalid_rate > config.non_numeric_rate_threshold:
                 issues.append(
                     FeatureQualityIssue(
                         feature=feat_name,
@@ -74,7 +76,10 @@ def _check_feature_quality(
                         severity=Severity.CRITICAL,
                         value=str(series.dtype),
                         threshold="numeric",
-                        message=f"Feature '{feat_name}' expected numeric dtype, got {series.dtype}.",
+                        message=(
+                            f"Feature '{feat_name}' expected numeric dtype, got {series.dtype} "
+                            f"with {invalid_rate:.1%} non-numeric values."
+                        ),
                     )
                 )
                 return issues, null_rate
