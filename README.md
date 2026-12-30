@@ -635,6 +635,8 @@ methods is not guaranteed.
 
 ## Python SDK
 
+For bounded ML project discovery, verification planning and explicitly authorized evidence collection, see the [Automatic ML verification guide](docs/automatic-ml-verification.md).
+
 Use `sydrel.Monitor` directly inside Python pipelines,
 notebooks, automated tests, and model evaluation workflows.
 

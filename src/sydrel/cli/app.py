@@ -15,6 +15,7 @@ except ImportError as exc:  # pragma: no cover
 
 from sydrel import __version__
 from sydrel.adapters.io import load_dataframe
+from sydrel.cli.verification import app as _verification_command_app
 from sydrel.core.types import GateStatus, TaskType
 from sydrel.drift.profile import build_reference_profile
 from sydrel.policy.schema import ReliabilityPolicy
@@ -25,6 +26,7 @@ app = typer.Typer(
     help="Sydrel: The Reliability Layer for AI — drift, quality, policy gating, and incident diagnosis.",
     no_args_is_help=True,
 )
+app.add_typer(_verification_command_app, name="verify")
 console = Console()
 
 
