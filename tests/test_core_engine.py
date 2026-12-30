@@ -154,3 +154,17 @@ def test_evaluate_health_composite_scoring():
     rep = evaluate_health(cur_ok, ref_df, confidences=[0.92] * 150)
     assert rep.status == HealthStatus.HEALTHY
     assert rep.health_score >= 80.0
+
+
+@pytest.mark.parametrize(("bad_count", "expect_mismatch"), [(5, False), (6, True), (99, True)])
+def test_quality_flags_mostly_non_numeric_values(bad_count, expect_mismatch):
+    ref_df = _make_reference_df(n=300)
+    current = _make_reference_df(n=100, seed=7)
+    current["age"] = current["age"].astype(object)
+    current.loc[: bad_count - 1, "age"] = "abc"
+
+    report = validate_batch_quality(current, reference=build_reference_profile(ref_df))
+
+    mismatched = any(i.issue_type == "dtype_mismatch" for i in report.issues)
+    assert mismatched is expect_mismatch
+    assert report.schema_valid is not expect_mismatch
